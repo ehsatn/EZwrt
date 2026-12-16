@@ -312,7 +312,7 @@ stage_luci_assets() {
 	install -d "$i/usr/share/easywrt" "$i/etc/init.d"
 	install -m 0644 "$l/usr/share/easywrt/"*.sh "$i/usr/share/easywrt/"
 	install -m 0755 "$l/etc/init.d/easywrt" "$i/etc/init.d/easywrt"
-	install -m 0644 "$l/www/luci-static/resources/zirgozar/easywrt.webmanifest" "$i/www/luci-static/resources/zirgozar/"
+	install -m 0644 "$l/www/luci-static/resources/zirgozar/center.css" "$l/www/luci-static/resources/zirgozar/easywrt.webmanifest" "$i/www/luci-static/resources/zirgozar/"
 	install -m 0644 "$l/www/luci-static/resources/zirgozar/clients.js" \
 		"$i/www/luci-static/resources/zirgozar/clients.js"
 	install -m 0644 "$l/www/luci-static/resources/zirgozar/lang_zh.js" \

@@ -32,7 +32,20 @@ ez_quotas() {
 		printf 'table inet easywrt_quota {\nchain forward {\ntype filter hook forward priority -8; policy accept;\n%s\n}\n}\n' "$rules"
 	} | nft -f -
 }
+ez_watch() {
+	local t
+	t="$(date '+%F %H:%M')"
+	[ -r /tmp/dhcp.leases ] || return 0
+	awk 'length($2)==17 && $2~/^[a-fA-F0-9:]+$/{print toupper($2)}' /tmp/dhcp.leases | sort -u >"$RUN/leases"
+	if [ -f "$RUN/seen" ]; then
+		awk -v now="$t" 'FILENAME==ARGV[1]{seen[$1]=1;next} !($1 in seen){print now,"DHCP",$1}' "$RUN/seen" "$RUN/leases" >>"$RUN/events"
+		tail -n 40 "$RUN/events" >"$RUN/new-events" && mv "$RUN/new-events" "$RUN/events"
+	fi
+	touch "$RUN/seen"
+	sort -u "$RUN/seen" "$RUN/leases" | tail -n 2048 >"$RUN/new-seen" && mv "$RUN/new-seen" "$RUN/seen"
+}
 ez_tick() {
+	ez_watch
 	ez_wifi_timer
 	if [ -s "$CFG/guest-end" ] && [ "$(date +%s)" -ge "$(cat "$CFG/guest-end")" ]; then
 		if [ "$(uci -q get wireless.ezguest.easywrt)" != 1 ] ||
@@ -53,6 +66,13 @@ ez_before_disable() {
 ez_run() {
 	local mac sec
 	case "$1" in
+	events)
+		ez_text "$(
+			tail -n 20 "$RUN/events" 2>/dev/null
+			if [ -s "$CFG/people" ] && [ -s "$RUN/count" ]; then
+				awk 'NR==FNR{bytes[$1]=$2+$3;next}$2>0 && bytes[$1]>=0.8*$2*1000000000{printf "%s · %.1f%%\n",$1,bytes[$1]/($2*10000000)}' "$RUN/count" "$CFG/people"
+			fi
+		)" ;;
 	group)
 		mac="$(client_mac "$2")" && ez_uint "$3" 0 99999 && [ -n "$4" ] || { client_error 'MAC / GB'; return; }
 		if [ "$(printf %s "$4"|LC_ALL=C tr -d '[:cntrl:]'|wc -c)" != "$(printf %s "$4"|wc -c)" ] || [ "$(printf %s "$4" | wc -c)" -gt 64 ]; then client_error 'Invalid name'; return; fi

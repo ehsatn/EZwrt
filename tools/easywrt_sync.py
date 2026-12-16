@@ -37,7 +37,7 @@ GUARD = [LUCi + R + 'zirgozar/' + name for name in
     LUCi + R + 'view/zirgozar/users/network.js',
     LUCi + 'usr/share/luci/menu.d/luci-app-zirgozar.json',
     LUCi + 'usr/share/rpcd/acl.d/luci-app-zirgozar.json',
-    LUCi+R+'view/zirgozar/users/center.js', LUCi+'etc/init.d/easywrt',
+    LUCi+R+'zirgozar/center.css', LUCi+R+'view/zirgozar/users/center.js', LUCi+'etc/init.d/easywrt',
     *[MODULE_DIR+name+'.sh' for name in sorted(MODULES|{'core','tick'})],
     'package/zirgozar/files/zgz-probe','package/zirgozar/files/zgz-cores',
     'tools/preview', 'tools/easywrt_sync.py', 'package/zirgozar/files/luci.zirgozar_clients']
