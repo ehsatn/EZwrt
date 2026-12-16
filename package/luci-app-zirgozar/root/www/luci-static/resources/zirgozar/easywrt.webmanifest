@@ -1,0 +1,1 @@
+{"name":"EasyWRT","short_name":"EasyWRT","display":"standalone","dir":"rtl","lang":"fa","theme_color":"#2264e5","background_color":"#f5f8fc","start_url":"/cgi-bin/luci/admin/services/zirgozar","scope":"/cgi-bin/luci/admin/services/zirgozar","icons":[{"src":"ezwrt.png","sizes":"any","type":"image/png"}]}

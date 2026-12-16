@@ -160,5 +160,9 @@
 	"admin/services/zirgozar/users/network": {
 		"order": 91,
 		"action": { "type": "view", "path": "zirgozar/users/network" }
+	},
+	"admin/services/zirgozar/users/center": {
+		"order": 92,
+		"action": { "type": "view", "path": "zirgozar/users/center" }
 	}
 }

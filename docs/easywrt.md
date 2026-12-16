@@ -21,3 +21,17 @@ Open User Management → Network. The local browser preview uses the same view w
 * Cell lock requires an unused Quectel USB AT port, atinout, timeout and common/lte with EARFCN and PCI (EC2x, supported EG variants or EM05). Set LTE-only mode first. A readback confirms modem configuration, not successful network attachment. Unlock may require restarting the modem. Ethernet HiLink gateways cannot use this driver. See https://forums.quectel.com/uploads/short-url/w8Y0o7voqL5apyCaZtpszM0up1D.pdf#page=94
 
 Run sh test/test-network.sh offline. Linux queue integration test uses unshare -n sh test/test-game-netns.sh as root inside a disposable network namespace. The --local-build runner option rebuilds the latest stable package against remote master without publishing it or replacing the release directory.
+
+## EasyWRT + modules
+
+Find the module center in User Management. Modules default to off on a router. The browser demo starts with simulated results and enabled controls. The optional scheduler uses procd and starts when quality, gaming or family is enabled. Counters, network samples, signal readings and server history are volatile. Settings in /etc/easywrt include the flags and local backup. Disable automations before switching to a smaller package.
+
+Run python tools/easywrt_sync.py --local-build for all modules, or append --modules quality safety home for a smaller local IPK. Gaming and family include the quality helpers. Existing core screens remain included. The selection applies to this build. Normal stable releases ship all module files and preserve activation flags.
+
+* Quality checks ICMP, Cloudflare throughput, DNS, interface and gateway availability. ICMP filtering can look like packet loss. nlbwmon must be configured for the LAN. Daily totals start at the first successful sample and billing periods follow nlbwmon. A restart loses daily deltas. Intervals are approximate.
+* Gaming estimates latency under a short download, checks the WAN topology against ipify and inspects UPnP via miniupnpc. It cannot determine a console-specific NAT type. SQM and mwan3 actions require existing configuration. Saved primary priority is retried when the client appears. Extra devices are session-only.
+* Routing ranks only tested nodes by observed duration, recent failures and variation. It keeps original millisecond measurements. No identities or payloads are exported.
+* Family uses router time. Wi-Fi operations can disconnect clients. Use Ethernet during configuration. Per-MAC quotas apply to forwarded packets, depend on nlbwmon and update about every five minutes. Group labels do not imply shared quotas. Use the existing per-device access timer for individual controls.
+* Modem reads supplied signal metrics and individual received SMS through ModemManager. Only an unoccupied supported USB AT port can return Quectel LTE neighbors. RSRP comparison does not imply a verified throughput win. No automatic tower switching.
+* Safety stores one private Zirgozar configuration snapshot before in-app updates and can restore it. This is not a firmware or IPK rollback. Back up router settings separately. Review the report before sharing.
+* Home stores display preferences in the local browser. Live traffic uses WAN interface deltas while visible. Use HTTPS for manifest support. No offline cache of authenticated data.

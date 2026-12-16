@@ -1591,6 +1591,10 @@ $_b/$_n"
 	fi
 	space_for $((_psize * 3)) / || { self_fail "Not enough room."; return 1; }
 
+	if [ -f /etc/easywrt/safety.on ] && [ -f /usr/share/easywrt/safety.sh ]; then
+		. /usr/share/easywrt/safety.sh
+		ez_backup || { self_fail "Backup failed before upgrade"; return 1; }
+	fi
 	log "update: installing with $_pm"
 	echo installing > "$ZGZ_RUN/self-update-phase"
 	if ! { case "$_pm" in apk) apk info -e dnsmasq-full ;; *) opkg list-installed dnsmasq-full ;; esac; } 2>/dev/null | grep -q .; then

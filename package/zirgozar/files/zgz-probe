@@ -475,6 +475,8 @@ cmd_select() {
 	cmd_sift || return 1
 
 	: > "$RESULTS"
+	_ez_order=
+	: > "$ZGZ_RUN/ez-attempts"
 	_total="$(count "$ZGZ_CANDIDATES")"
 	_alive="$(count "$ALIVE")"
 	_tested=0
@@ -511,6 +513,7 @@ cmd_select() {
 		progress urltest "$_total" "$_total" "$_alive" "$_tested" "$_best_ms"
 		log "batch $_batch_no: measuring $_n servers"
 
+		cut -f1 "$ZGZ_RUN/batch.tsv" >>"$ZGZ_RUN/ez-attempts"
 		run_batch "$ZGZ_RUN/batch.tsv" || true
 
 		if [ -s "$RESULTS" ]; then
@@ -530,6 +533,13 @@ cmd_select() {
 
 	rm -f "$ZGZ_RUN/batch.tags" "$ZGZ_RUN/batch.tsv" "$ZGZ_RUN/order.txt"
 
+	if [ -f /etc/easywrt/routing.on ] && [ -f /usr/share/easywrt/routing.sh ]; then
+		. /usr/share/easywrt/routing.sh
+		if ez_rank "$ZGZ_RUN" "$RESULTS" "$ZGZ_CANDIDATES"; then
+			_ez_order="$ZGZ_RUN/ez-ranked"
+		fi
+	fi
+
 	if [ ! -s "$RESULTS" ]; then
 		progress 'done' "$_total" "$_total" "$_alive" "$_tested" 0
 		say_message "$_alive of $_total nodes answered a handshake, but none of them could complete a request."
@@ -540,13 +550,15 @@ cmd_select() {
 	# Everything that answered, fastest first, so healing can take the next
 	# one down the list without measuring the whole thing again.
 	: > "$ZGZ_RANKED"
-	sort -n "$RESULTS" | while IFS="	" read -r ms tag; do
+	if [ -n "$_ez_order" ]; then mv "$_ez_order" "$ZGZ_RUN/ez-order"
+	else sort -n "$RESULTS" >"$ZGZ_RUN/ez-order"; fi
+	cat "$ZGZ_RUN/ez-order" | while IFS="	" read -r ms tag; do
 		awk -F'\t' -v t="$tag" -v m="$ms" \
 			'$1 == t { printf "%d\t%s\t%s\t%s\t%s\t%s\n", m, $1, $2, $3, $4, $5; exit }' \
 			"$ZGZ_CANDIDATES" >> "$ZGZ_RANKED"
 	done
 
-	_best="$(sort -n "$RESULTS" | head -1)"
+	_best="$(head -1 "$ZGZ_RUN/ez-order")"
 	_bms="$(printf '%s' "${_best%%	*}" | sed 's/^0*//')"
 	[ -n "$_bms" ] || _bms=0
 	_btag="${_best#*	}"

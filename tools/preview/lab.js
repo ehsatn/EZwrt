@@ -1,50 +1,8 @@
-// Concept controls only. Never send these values to LuCI or the modem.
-export function lab(E,ui,clients,lang){
-    const t=(fa,en)=>lang==='fa'?fa:en;
-    function select(options){
-        return E('select',{},options.map(label=>E('option',{},label)));
-    }
-    const auto=t('خودکار','Automatic'), off=t('خاموش','Off');
-    const device=select([off,...clients.filter(c=>c.connected).map(c=>c.hostname)]);
-    const profile=select([t('بازی آنلاین','Gaming'),t('تماس ویدیویی','Video calls')]);
-    const cell=select([auto,'PCI 132 · B3 · −87 dBm','PCI 419 · B7 · −96 dBm','PCI 207 · B20 · −101 dBm']);
-    const band=select([auto,'B3','B7','B20']);
-    const name=E('input',{value:'EasyWRT Guest',maxlength:32,required:true,dir:'auto'});
-    const duration=select([off,t('یک ساعت','1 hour'),t('چهار ساعت','4 hours'),t('یک روز','1 day')]);
-    function panel(id,title,icon,fields,summary){
-        const values=JSON.parse(sessionStorage.getItem('lab-'+id)||'null');
-        const output=E('output',{'aria-live':'polite'});
-        const labels=fields.map(([label,field],i)=>{
-            if(values) field.value=values[i];
-            return E('label',{},[label,field]);
-        });
-        output.textContent=summary();
-        const form=E('form',{submit:e=>{
-            e.preventDefault();
-            sessionStorage.setItem('lab-'+id,JSON.stringify(fields.map(([,field])=>field.value)));
-            output.textContent=t('ذخیره شد · ','Saved · ')+summary();
-        }},[...labels,E('button',{type:'submit',class:'mk-btn primary'},t('ذخیره در پیش‌نمایش','Save in preview')),output]);
-        return ui.card(title,icon,null,form);
-    }
-    const modem=panel('modem',t('مودم سیم‌کارتی','Cellular modem'),'server',[
-        [t('باند','Band'),band],[t('دکل','Cell'),cell]
-    ],()=>cell.value===auto?band.value:cell.value);
-    band.onchange=()=>{
-        for(const opt of cell.options) opt.disabled=band.value!==auto && opt.value!==auto && !opt.value.includes(' '+band.value+' ');
-        if(cell.selectedOptions[0].disabled) cell.value=auto;
-    };
-    band.onchange();
-    return [
-        E('h2',{},t('شبیه‌سازی تنظیمات شبکه','Network simulation')),
-        E('p',{},t('مقادیر نمونه‌اند. انتخاب‌ها فقط تا بستن این تب می‌مانند و روی روتر اعمال نمی‌شوند.','Sample data. Choices stay in this tab and never reach a router.')),
-        E('div',{class:'lab'},[
-            panel('priority',t('اولویت ترافیک','Traffic priority'),'pulse',[
-                [t('دستگاه','Device'),device],[t('نوع استفاده','Profile'),profile]
-            ],()=>device.value===off?off:device.value+' · '+profile.value),
-            modem,
-            panel('guest',t('شبکه مهمان','Guest network'),'users',[
-                [t('نام شبکه','Network name'),name],[t('مدت دسترسی','Access duration'),duration]
-            ],()=>duration.value===off?off:name.value+' · '+duration.value)
-        ])
-    ];
+export function simulate(method,id,op,a,b,c){
+ const flags=JSON.parse(sessionStorage.easyModules||'{"quality":true,"home":true,"safety":true,"modem":true,"family":true,"routing":true,"gaming":true}');
+ if(method==='moduleList')return flags;
+ if(['enable','disable'].includes(op)){flags[id]=op==='enable';sessionStorage.easyModules=JSON.stringify(flags);return {success:true}}
+ const rows='02:00:00:00:00:00 23345678 5700000\n02:00:00:00:00:02 3920342231 65710000';
+ const tests={stability:'546 543 1',diagnose:'Gateway ✓ · DNS ✓ · HTTPS ✓',rates:Math.floor(Date.now()*3000)+' '+Math.floor(Date.now()*40),report:'Kernel 6.6 · Demo\nRAM free 296 MiB\ntc ✓\nnlbw ✓\npasswall2 · running',backup:'Demo ✓',restore:'Demo ✓',signal:'LTE · RSRP −92 dBm · RSRQ −11 dB · SNR 17 dB',signals:'10:00 · −95 dBm\n11:00 · −92 dBm',inbox:'1',sms:'Demo SMS',neighbors:'−89 dBm · EARFCN 1400 · PCI 42\n−95 dBm · EARFCN 1700 · PCI 132',group:'Demo ✓',people:'Demo · Pixel 9 · 12 GB',wifi:'Demo ✓',guestTimer:'Demo ✓',night:'Demo ✓',ranking:'#1   64 ms   ±5 ms   0%\n#2   97 ms   ±20 ms   12%',wan:'WAN · online\nLTE · standby',failover:'Demo ✓',nat:'Private WAN · possible double NAT',buffer:'31 2 0 52 4 0 14',upnp:'IGD · UPnP',extra:'Demo ✓',save:'Demo ✓',sqm:'Demo ✓',ping:'42 3.2 0',speed:'35.40 Mbps ↓  ·  7.12 Mbps ↑',history:Array.from({length:96},(_,i)=>[Math.floor(Date.now()/1000)-300*(96-i),Math.round(44+12*Math.sin(i/5)+i%9),4,i===35?33:0].join(' ')).join('\n'),daily:rows,month:rows.replace('23345678','6204000000')};
+ return op in tests?{text:tests[op]}:{error:'No simulation'};
 }

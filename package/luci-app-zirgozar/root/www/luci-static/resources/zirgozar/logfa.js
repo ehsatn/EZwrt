@@ -233,6 +233,7 @@ var T = [
 	[ 'update: The latest release has no package for this router.', 'به‌روزرسانی: آخرین انتشار بسته‌ای برای این روتر ندارد.' ],
 	[ 'update: The latest release is incomplete.', 'به‌روزرسانی: فایل‌های آخرین انتشار کامل نیستند.' ],
 	[ "update: A downloaded file does not match the release's checksum - nothing was installed.", 'به‌روزرسانی: مجموع بررسی فایل دانلودشده با نسخه منتشرشده نمی‌خواند؛ چیزی نصب نشد.' ],
+	[ 'update: Backup failed before upgrade', 'به‌روزرسانی: تهیهٔ نسخهٔ پشتیبان ناموفق بود.' ],
 	[ 'update: Not enough room.', 'به‌روزرسانی: فضای کافی وجود ندارد.' ],
 	[ 'update: The package manager refused the new version. The Log page has the details.', 'به‌روزرسانی: هنگام نصب نسخه جدید خطایی رخ داد. جزییات در گزارش اجراست.' ],
 	[ 'update: {}', 'به‌روزرسانی: {1}' ],

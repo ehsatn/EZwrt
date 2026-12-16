@@ -12,6 +12,7 @@ var sections = [
 	[ 'wifi', 'WiFi Access' ],
 	[ 'firewall', 'Firewall Policies' ],
 	[ 'bandwidth', 'Bandwidth Monitor' ],
+	[ 'center', 'EasyWRT +' ],
 	[ 'network', 'Network' ],
 	[ 'diagnostics', 'Diagnostics' ]
 ];

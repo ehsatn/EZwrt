@@ -22,7 +22,10 @@ BASE = 'bc6b3f15139e315ff4fd54fcd967f22e03c88b61'
 ROOT = Path(os.environ.get('LOCALAPPDATA', Path.home() / '.local/share')) / 'EasyWRT'
 LUCi = 'package/luci-app-zirgozar/root/'
 R = 'www/luci-static/resources/'
+MODULES = {'quality','gaming','routing','family','modem','safety','home'}
+MODULE_DIR = LUCi+'usr/share/easywrt/'
 FILES = {
+    'package/zirgozar/files/zgz-probe': 'usr/libexec/zgz-probe',
     'package/zirgozar/files/zgz-cores': 'usr/libexec/zgz-cores',
     'package/zirgozar/files/luci.zirgozar_clients': 'usr/libexec/rpcd/luci.zirgozar_clients',
 }
@@ -34,6 +37,9 @@ GUARD = [LUCi + R + 'zirgozar/' + name for name in
     LUCi + R + 'view/zirgozar/users/network.js',
     LUCi + 'usr/share/luci/menu.d/luci-app-zirgozar.json',
     LUCi + 'usr/share/rpcd/acl.d/luci-app-zirgozar.json',
+    LUCi+R+'view/zirgozar/users/center.js', LUCi+'etc/init.d/easywrt',
+    *[MODULE_DIR+name+'.sh' for name in sorted(MODULES|{'core','tick'})],
+    'package/zirgozar/files/zgz-probe','package/zirgozar/files/zgz-cores',
     'tools/preview', 'tools/easywrt_sync.py', 'package/zirgozar/files/luci.zirgozar_clients']
 os.environ.update(GIT_TERMINAL_PROMPT='0', GH_PROMPT_DISABLED='1', GCM_INTERACTIVE='Never')
 
@@ -66,6 +72,8 @@ def archive(items, changes):
     with tarfile.open(fileobj=buf,mode='w',format=tarfile.GNU_FORMAT) as tar:
         for name in sorted(items.keys() | changes.keys()):
             m, content = items.get(name,(tarfile.TarInfo(name),None))
+            if name=='./etc/init.d/easywrt' and name not in items:
+                m.mode=0o755
             if name in changes:
                 require(m.isfile(), 'Non-file replacement '+name)
                 content=changes[name]
@@ -121,7 +129,11 @@ def integrate(git, repo, source, tag):
         git('add','--',path)
         git('commit','-qm',message)
 
-def sync(publish, local_build=False):
+def sync(publish, local_build=False, modules=None):
+    if modules is not None:
+        require(local_build and modules<=MODULES, 'Choose supported modules only with --local-build')
+        if modules & {'gaming','family'}:
+            modules.add('quality')
     require(not (local_build and publish),'A rebuild must stay local')
     release=api(UP+'/releases/latest')
     tag=release['tag_name']
@@ -171,7 +183,7 @@ def sync(publish, local_build=False):
         for path in GUARD:
             if path.startswith('package/'):
                 require(path in changes,'Missing customization '+path)
-        for name in ('ui','status','clients','i18n','lang_ru','lang_zh','../view/zirgozar/users/diagnostics','../view/zirgozar/users/modems','../view/zirgozar/users/network','../view/zirgozar/users/details'):
+        for name in ('ui','status','clients','i18n','lang_ru','lang_zh','../view/zirgozar/users/diagnostics','../view/zirgozar/users/modems','../view/zirgozar/users/network','../view/zirgozar/users/center','../view/zirgozar/users/details'):
             run('node','--check',LUCi+R+'zirgozar/'+name+'.js',cwd=repo)
         for path in ('install.sh','package/zirgozar/files/zgz-cores'):
             require(OWN in (repo/path).read_text('utf8'),'Updater lost fork destination')
@@ -179,10 +191,12 @@ def sync(publish, local_build=False):
             json.loads(path.read_bytes())
         run('node','--experimental-permission','--allow-fs-read=.', 'test/test-ui.js',cwd=repo)
         shell=Path(os.environ['ProgramFiles'])/'Git/bin/bash.exe' if os.name=='nt' else 'bash'
-        for path in [*FILES,'install.sh']:
+        for path in [*FILES,'install.sh',LUCi+'etc/init.d/easywrt',*repo.glob(MODULE_DIR+'*.sh')]:
             run(shell,'-n',path,cwd=repo)
         require(not git('diff','--name-only',before,head,'--','test/test-client-schedule.sh'),'Schedule test changed')
         # Run the installed, trusted policy fixture, never a downloaded shell test.
+        run(shell,Path(__file__).with_name('test-modules.sh') if Path(__file__).with_name('test-modules.sh').exists()
+            else Path(__file__).resolve().parents[1]/'test/test-modules.sh',cwd=repo)
         run(shell,Path(__file__).with_name('test-network.sh') if Path(__file__).with_name('test-network.sh').exists()
             else Path(__file__).resolve().parents[1]/'test/test-network.sh',cwd=repo)
         run(shell,Path(__file__).with_name('test-modems.sh') if Path(__file__).with_name('test-modems.sh').exists()
@@ -190,7 +204,11 @@ def sync(publish, local_build=False):
         run(shell,Path(__file__).with_name('test-client-schedule.sh') if Path(__file__).with_name('test-client-schedule.sh').exists()
             else Path(__file__).resolve().parents[1]/'test/test-client-schedule.sh',cwd=repo)
         out=ROOT/(tag+"-local-"+before[:8] if local_build else tag)
-        out.mkdir(exist_ok=True)
+        if modules is not None:
+            out=out/('-'.join(sorted(modules)) or 'minimal')
+            for module in MODULES-modules:
+                overlay.pop('./usr/share/easywrt/'+module+'.sh')
+        out.mkdir(parents=True,exist_ok=True)
         assets={a['name']:a for a in release['assets']}
         files={}
         for name in ('zirgozar_'+version+'_'+ARCH+'.ipk','luci-app-zirgozar_'+version+'_all.ipk'):
@@ -224,10 +242,11 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('--publish',action='store_true')
     parser.add_argument('--local-build',action='store_true')
+    parser.add_argument('--modules', nargs='*',choices=sorted(MODULES))
     args=parser.parse_args()
     ROOT.mkdir(parents=True,exist_ok=True)
     try:
-        result=sync(args.publish,args.local_build)
+        result=sync(args.publish,args.local_build,None if args.modules is None else set(args.modules))
     except Exception:
         result=traceback.format_exc()
         raise

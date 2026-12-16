@@ -858,6 +858,16 @@ return baseclass.extend({
 		status.querySelector('.ez-endpoint').appendChild(artwork);
 		status.querySelector('.mk-card-title').appendChild(E('span', { 'id': 'pwp-state', 'style': 'font-size:13px;white-space:nowrap' }, '-'));
 		tiles.insertBefore(status, tiles.firstChild);
+		try {
+			var order=JSON.parse(localStorage.getItem('easyCards'));
+			if(Array.isArray(order) && order.length && order.every(function(x){return Number.isInteger(x)&&x>=0&&x<6;})){
+				Array.from(tiles.children).forEach(function(el,i){
+					var index=order.indexOf(i);
+					el.style.order=String(index);
+					if(index<0)el.style.setProperty('display','none','important');
+				});
+			}
+		} catch(e) { /* preferences are optional */ }
 
 		poll.add(refreshState, 3);
 		if (!refreshListeners) {

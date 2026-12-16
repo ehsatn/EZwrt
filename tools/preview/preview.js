@@ -31,6 +31,10 @@ const responses = {state,traffic,getClients:clients,getSpeedLimits:[],getStatus:
 const model=JSON.parse(sessionStorage.devices||'{"limits":{},"blocked":{},"wifi":{}}');
 function saved(){sessionStorage.devices=JSON.stringify(model);return {success:true}}
 const rpc = {declare:({method,expect})=>async (name,arg,start,end,up,unit)=>{
+    if(method==='moduleList'||method==='moduleRun'){
+        const {simulate}=await import('/lab.js');
+        return simulate(method,name,arg,start,end,up);
+    }
     if(method==='networkFeatures')return {ports:['ttyUSB2'],radios:['radio0','radio1'],...model.network};
     if(method==='gamePriority'){
         model.network={...model.network,game:name==='on'?arg:null,rates:start+' · '+up+' / '+end+' Kbps',active:name==='on'};
@@ -131,11 +135,12 @@ env.i18n.setLang(lang);
 env.frame=env.pui;
 const view=document.querySelector('#view');
 if(page==='users'||page==='lab'){
+    env.qr=await load('zirgozar/qr');
     env.modemUI=await load('view/zirgozar/users/modems');
     env.clientUI=await load('zirgozar/clients');
     const details=new URLSearchParams(location.search).has('mac');
     const tab=page==='lab'?'network':new URLSearchParams(location.search).get('tab');
-    const dashboard=await load('view/zirgozar/users/'+(details?'details':['wifi','bandwidth','firewall','network','diagnostics'].includes(tab)?tab:'dashboard'));
+    const dashboard=await load('view/zirgozar/users/'+(details?'details':['wifi','bandwidth','firewall','network','center','diagnostics'].includes(tab)?tab:'dashboard'));
     view.append(await dashboard.render(await dashboard.load()));
 }else if(page!=='settings'){
     const links=await load('zirgozar/nodelink'),qr=await load('zirgozar/qr');
@@ -159,7 +164,7 @@ document.addEventListener('click',e=>{
     e.preventDefault();
     if(a.pathname.endsWith('/users')) location.href='/?users';
     else if(a.pathname.endsWith('/settings')) location.href='/';
-    else if(/\/users\/(wifi|bandwidth|firewall|network|diagnostics)$/.test(a.pathname)) location.href='/?users&tab='+a.pathname.split('/').pop();
+    else if(/\/users\/(wifi|bandwidth|firewall|network|center|diagnostics)$/.test(a.pathname)) location.href='/?users&tab='+a.pathname.split('/').pop();
     else if(a.pathname.endsWith('/details')) location.href='/?users&'+a.search.slice(1);
     else if(pages.includes(a.pathname.split('/').pop()))location.href='/?'+a.pathname.split('/').pop();
 },true);

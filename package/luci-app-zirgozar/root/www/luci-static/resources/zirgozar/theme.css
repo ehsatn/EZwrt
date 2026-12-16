@@ -1406,3 +1406,25 @@ body.pwp-follow #modal_overlay:where(body.pwp-active *)>.modal .cbi-button{backg
 .ez-health>div{display:grid;gap:6px;padding:18px;border-radius:14px;background:var(--soft);text-align:start}
 .ez-health bdi{font-size:26px;font-weight:700;color:var(--zgz-accent)}
 .mk .zgz-client-content .mk-row output{color:var(--text);font-variant-numeric:tabular-nums}
+
+/* Desktop navigation keeps the dashboard's minimum height on short pages. */
+@media (width > 960px) and (hover:hover) {
+ .mk.mk-page-shell:not(.mk-menu-horizontal)>.mk-sidebar,
+ .mk.mk-page-shell:not(.mk-menu-horizontal)>.mk-sidebar .mk-sidebar-panel {
+  min-block-size:865px;
+ }
+}
+
+@media (width > 960px) and (hover:hover) {
+ .mk.mk-page-shell:not(.mk-menu-horizontal) {
+  grid-template-rows:max-content minmax(min-content,1fr) max-content;
+ }
+ .mk.mk-page-shell:not(.mk-menu-horizontal)>.mk-page-main {align-items:start}
+}
+
+@media (width > 960px) and (hover:hover) {
+ .mk.mk-page-shell:not(.mk-menu-horizontal)>.mk-sidebar {
+  align-self:start;block-size:865px;position:sticky;top:min(12px,calc(100dvh - 877px));
+ }
+ .mk.mk-page-shell:not(.mk-menu-horizontal)>.mk-page-main>.mk-hero {align-self:start}
+}

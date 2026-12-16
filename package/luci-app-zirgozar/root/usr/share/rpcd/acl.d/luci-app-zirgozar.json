@@ -5,7 +5,7 @@
 			"ubus": {
 				"luci.zirgozar": [ "health", "led", "state", "traffic", "nodes", "probelimits", "nodeorigins", "balancingnodes", "subs", "subnodes", "system", "routing_cores", "tests", "inuse", "log", "lan", "check", "geo", "geoview", "nodeconfig", "server", "warp" ],
 				"luci-rpc": [ "getHostHints" ],
-				"luci.zirgozar_clients": [ "getStatus", "networkFeatures", "listModems", "modemStatus", "getClients", "getClientDetail", "getWifiInterfaces", "getFirewallRules", "getBandwidth", "getSpeedLimits" ]
+				"luci.zirgozar_clients": [ "getStatus", "networkFeatures", "moduleList", "listModems", "modemStatus", "getClients", "getClientDetail", "getWifiInterfaces", "getFirewallRules", "getBandwidth", "getSpeedLimits" ]
 			},
 			"file": {
 				"/tmp/zirgozar-backup.tar": [ "read" ],
@@ -16,7 +16,7 @@
 		"write": {
 			"ubus": {
 				"luci.zirgozar": [ "action" ],
-				"luci.zirgozar_clients": [ "speedTest", "gamePriority", "guestNetwork", "cellLock", "modemAction", "setMacFilter", "setSchedule", "setFirewallRule", "deleteFirewallRule", "setSpeedLimit", "deleteSpeedLimit" ]
+				"luci.zirgozar_clients": [ "speedTest", "gamePriority", "moduleRun", "guestNetwork", "cellLock", "modemAction", "setMacFilter", "setSchedule", "setFirewallRule", "deleteFirewallRule", "setSpeedLimit", "deleteSpeedLimit" ]
 			},
 			"file": {
 				"/tmp/zirgozar-restore": [ "write" ]

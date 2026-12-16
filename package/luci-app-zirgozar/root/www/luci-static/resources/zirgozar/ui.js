@@ -131,7 +131,7 @@ function freshen(installed, stamp) {
 	var v = L.env.resource_version ? '?v=' + L.env.resource_version : '';
 	Promise.all(OWN_FILES.map(function(f) {
 		return fetch(L.env.base_url + '/' + f + '.js' + v, { cache: 'reload' }).catch(function() {});
-	}).concat([ fetch(L.resource('zirgozar/theme.css') + '?v=' + BUILD + '-ez2', { cache: 'reload' }).catch(function() {}) ])).then(function() {
+	}).concat([ fetch(L.resource('zirgozar/theme.css') + '?v=' + BUILD + '-ez-modules', { cache: 'reload' }).catch(function() {}) ])).then(function() {
 		if (older || changed) location.reload();
 	});
 }
@@ -985,6 +985,9 @@ function setMenuLayout(layout) {
 }
 
 function page(children, opts) {
+	if(typeof document!=='undefined' && document.head && !document.querySelector('link[rel="manifest"]')){
+		document.head.appendChild(E('link',{rel:'manifest',href:L.resource('zirgozar/easywrt.webmanifest')}));
+	}
 	function scrollToSection() {
 		var id = window.location.hash.slice(1);
 		if (!/^(?:zgz-connection-check-settings|cbi-zirgozar-config-(?:node|stats_enabled)|pwp-cores)$/.test(id)) return;
@@ -1016,7 +1019,7 @@ function page(children, opts) {
 	}
 	root.appendChild(E('link', {
 		'rel': 'stylesheet',
-		'href': L.resource('zirgozar/theme.css') + '?v=' + BUILD + '-ez2',
+		'href': L.resource('zirgozar/theme.css') + '?v=' + BUILD + '-ez-modules',
 		'load': show,
 		'error': show
 	}));

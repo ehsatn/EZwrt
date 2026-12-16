@@ -527,6 +527,7 @@ ez_game() {
 	action="$(client_arg action)"
 	command -v tc >/dev/null && command -v nft >/dev/null || { client_error 'tc-full / nftables'; return; }
 	if [ "$action" = off ]; then
+		rm -f /etc/easywrt/game
 		ez_game_clear && echo '{"success":true}' || client_error 'Cleanup failed'
 		return
 	fi
@@ -830,6 +831,8 @@ cat <<'EOF'
 {
 	"getStatus": {},
 	"networkFeatures": {},
+	"moduleList": {},
+	"moduleRun": { "module": "", "op": "", "a": "", "b": "", "c": "" },
 	"gamePriority": { "action": "", "mac": "", "ip": "", "up": "", "down": "" },
 	"guestNetwork": { "action": "", "radio": "", "ssid": "", "key": "" },
 	"cellLock": { "action": "", "port": "", "freq": "", "pci": "" },
@@ -860,6 +863,10 @@ if [ "$1" = "call" ]; then
 	INPUT=$(cat)
 
 	case "$METHOD" in
+		moduleList|moduleRun)
+			. /usr/share/easywrt/core.sh
+			if [ "$METHOD" = moduleList ]; then ez_list
+			else (flock -n 9 || { client_error 'Busy'; exit; }; ez_dispatch) 9>"$RUN/module.lock"; fi ;;
 		networkFeatures) ez_features ;;
 		gamePriority|guestNetwork|cellLock)
 			client_start_write || { client_error 'Settings busy'; exit; }
