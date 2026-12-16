@@ -31,6 +31,20 @@ const responses = {state,traffic,getClients:clients,getSpeedLimits:[],getStatus:
 const model=JSON.parse(sessionStorage.devices||'{"limits":{},"blocked":{},"wifi":{}}');
 function saved(){sessionStorage.devices=JSON.stringify(model);return {success:true}}
 const rpc = {declare:({method,expect})=>async (name,arg,start,end,up,unit)=>{
+    if(method==='modemAction'){
+        if(arg==='band'){model.band=start;saved();return {result:'Demo · '+start}}
+        return {result:'Demo USSD · OK'};
+    }
+    if(method==='listModems') return {devices:[
+        {id:'wan:192.168.8.1',host:'192.168.8.1',sample:true},
+        {id:'mm:0',sample:true},{id:'wan:192.168.0.1',host:'192.168.0.1',sample:true}
+    ]};
+    if(method==='modemStatus'){
+        if(name==='mm:0')return {driver:'ModemManager',modem_generic_model:'USB LTE',modem_generic_state:'connected',
+            modem_generic_signal_quality_value:76,modem_3gpp_operator_name:'Demo LTE',modem_3gpp_ussd_status:'idle',supported:'eutran-3 eutran-7 eutran-20',current:model.band||'eutran-3'};
+        if(name==='wan:192.168.0.1')return {driver:'WAN',rx_bytes:4387000000,tx_bytes:622000000};
+        return {driver:'HiLink',CurrentDownload:8432100000,CurrentUpload:441000000,...responses.modemStatus};
+    }
     if(method==='getBandwidth') return clients.map(({ip},i)=>({ip,rx:12492150*(i+1),tx:789242*(i+3)}));
     if(method==='getSpeedLimits') return Object.values(model.limits);
     if(method==='setSpeedLimit'){
@@ -105,6 +119,7 @@ if(page==='lab'){
     const {lab}=await import('/lab.js');
     view.append(env.pui.page(lab(E,env.pui,clients,lang)));
 }else if(page==='users'){
+    env.modemUI=await load('view/zirgozar/users/modems');
     env.clientUI=await load('zirgozar/clients');
     const details=new URLSearchParams(location.search).has('mac');
     const tab=new URLSearchParams(location.search).get('tab');

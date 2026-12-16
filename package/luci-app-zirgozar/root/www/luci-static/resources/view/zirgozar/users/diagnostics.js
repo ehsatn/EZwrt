@@ -3,9 +3,9 @@
 'require zirgozar.clients as clientUI';
 'require zirgozar.i18n as i18n';
 'require rpc';
+'require view.zirgozar.users.modems as modemUI';
 
 var read = rpc.declare({object:'luci.zirgozar_clients',method:'getStatus',expect:{'':{}}});
-var modem = rpc.declare({object:'luci.zirgozar_clients',method:'modemStatus',expect:{'':{}}});
 var speed = rpc.declare({object:'luci.zirgozar_clients',method:'speedTest',expect:{'':{}}});
 var check = rpc.declare({object:'luci.zirgozar',method:'check',params:['url'],expect:{'':{}}});
 
@@ -27,22 +27,6 @@ return clientUI.view('diagnostics', {
 			);
 		}
 		paint(initial);
-		var cellular=E('div',{'class':'ez-health'});
-		function modemRead() {
-			return modem().then(function(d){
-				function rate(v){ return v==null?'—':(Number(v)*8/1000000).toFixed(2)+' Mbps'; }
-				function bars(v){ return v==null?'—':v+' / 5'; }
-				cellular.replaceChildren(
-					tile(t('سیگنال موبایل','Mobile signal'),bars(d.SignalIcon),d.ConnectionStatus==='901'?t('متصل','Connected'):''),
-					tile(t('سیگنال 5G','5G signal'),bars(d.SignalIconNr),'NR'),
-					tile(t('دانلود فعلی','Download rate'),rate(d.CurrentDownloadRate),''),
-					tile(t('آپلود فعلی','Upload rate'),rate(d.CurrentUploadRate),''),
-					tile(t('پیامک خوانده نشده','Unread SMS'),d.UnreadMessage==null?'—':String(d.UnreadMessage),'')
-				);
-				if(!Object.keys(d).length)throw Error();
-				return new Date().toLocaleTimeString();
-			}).catch(function(e){ cellular.replaceChildren(); throw e; });
-		}
 		function action(label,job) {
 			var output=E('output',{role:'status'});
 			var button=E('button',{type:'button','class':'mk-btn primary',click:function(){
@@ -75,10 +59,8 @@ return clientUI.view('diagnostics', {
 						(times.length>1?' · '+t('دامنه تغییر','Spread')+' '+(Math.max.apply(null,times)-Math.min.apply(null,times))+' ms':'');
 				});
 			}),
-			E('hr'),E('h3',{dir:'ltr'},'Huawei H155-381'),
-			E('p',{},t('خواندن وضعیت عمومی مودم در 192.168.8.1 بدون ذخیره رمز','Read public modem counters at 192.168.8.1 without storing passwords.')),
-			action(t('خواندن وضعیت مودم','Read modem status'),modemRead),cellular,
-			E('a',{'class':'mk-link',href:'http://192.168.8.1/',target:'_blank',rel:'noreferrer noopener'},t('مدیریت مودم و پیامک','Open modem and SMS management'))
+			E('hr'),E('h3',{},t('مودم و اتصال اینترنت','Modem and internet connection')),
+			modemUI.render(t,tile)
 		]);
 	},
 	handleSave:null,handleSaveApply:null,handleReset:null

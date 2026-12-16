@@ -30,6 +30,8 @@ GUARD = [LUCi + R + 'zirgozar/' + name for name in
          ('ui.js','theme.css','ezwrt.png','status.js','clients.js')] + [
     LUCi + R + 'view/zirgozar/users/details.js',
     LUCi + R + 'view/zirgozar/users/diagnostics.js',
+    LUCi + R + 'view/zirgozar/users/modems.js',
+    LUCi + 'usr/share/rpcd/acl.d/luci-app-zirgozar.json',
     'tools/preview', 'tools/easywrt_sync.py', 'package/zirgozar/files/luci.zirgozar_clients']
 os.environ.update(GIT_TERMINAL_PROMPT='0', GH_PROMPT_DISABLED='1', GCM_INTERACTIVE='Never')
 
@@ -166,7 +168,7 @@ def sync(publish):
         for path in GUARD:
             if path.startswith('package/'):
                 require(path in changes,'Missing customization '+path)
-        for name in ('ui','status','clients','i18n','lang_ru','lang_zh','../view/zirgozar/users/diagnostics','../view/zirgozar/users/details'):
+        for name in ('ui','status','clients','i18n','lang_ru','lang_zh','../view/zirgozar/users/diagnostics','../view/zirgozar/users/modems','../view/zirgozar/users/details'):
             run('node','--check',LUCi+R+'zirgozar/'+name+'.js',cwd=repo)
         for path in ('install.sh','package/zirgozar/files/zgz-cores'):
             require(OWN in (repo/path).read_text('utf8'),'Updater lost fork destination')
@@ -178,6 +180,8 @@ def sync(publish):
             run(shell,'-n',path,cwd=repo)
         require(not git('diff','--name-only',before,head,'--','test/test-client-schedule.sh'),'Schedule test changed')
         # Run the installed, trusted policy fixture, never a downloaded shell test.
+        run(shell,Path(__file__).with_name('test-modems.sh') if Path(__file__).with_name('test-modems.sh').exists()
+            else Path(__file__).resolve().parents[1]/'test/test-modems.sh',cwd=repo)
         run(shell,Path(__file__).with_name('test-client-schedule.sh') if Path(__file__).with_name('test-client-schedule.sh').exists()
             else Path(__file__).resolve().parents[1]/'test/test-client-schedule.sh',cwd=repo)
         out=ROOT/tag

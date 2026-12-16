@@ -368,6 +368,129 @@ client_wifi_edit() {
 	wifi reload </dev/null >/dev/null 2>&1 &
 	printf '{"success":true}\n'
 }
+# Only offer private next hops from the kernel. Never accept arbitrary RPC URLs.
+client_gateways() {
+	ip -4 route show default 2>/dev/null | awk '$1=="default" && $2=="via" && $4=="dev" &&
+		$3 ~ /^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)/ &&
+		$5 !~ /^(lo$|br-lan$|tun|wg|tailscale)/ && !seen[$3]++ {print $3}'
+}
+client_mm_ids() {
+	command -v mmcli >/dev/null || return 0
+	LC_ALL=C mmcli -L --timeout=2 2>/dev/null |
+		sed -n 's|^[[:space:]]*/org/freedesktop/ModemManager1/Modem/\([0-9][0-9]*\).*|\1|p'
+}
+client_hilink_fields() {
+	tr '<' '\n' | awk -F '>' '$1 ~ /^(SignalIcon|SignalIconNr|CurrentDownloadRate|CurrentUploadRate|UnreadMessage|ConnectionStatus|CurrentConnectTime|CurrentDownload|CurrentUpload)$/ && $2 ~ /^[0-9]+$/ && !seen[$1]++ { print $1,$2 }'
+}
+client_modems() {
+	local host id
+	client_json
+	json_add_array devices
+	for host in $(client_gateways); do
+		client_ipv4 "$host" || continue
+		json_add_object ''
+		json_add_string id "wan:$host"
+		json_add_string host "$host"
+		json_close_object
+	done
+	for id in $(client_mm_ids); do
+		json_add_object ''
+		json_add_string id "mm:$id"
+		json_close_object
+	done
+	json_close_array
+	json_dump
+}
+client_bands() {
+	awk -F ':' -v kind="$1" '{
+		gsub(/[[:space:]]/,"")
+		if ($1 ~ ("^modem[.]generic[.]"kind"-bands[.]value\\[[0-9]+\\]$") &&
+			$2 ~ /^(eutran|ngran)-[0-9]+$/ && !seen[$2]++) print $2
+	}'
+}
+client_mm_action() {
+	local target id op arg response info
+	target="$(client_arg target)"
+	op="$(client_arg operation)"
+	arg="$(client_arg value)"
+	case "$target" in mm:*) id="$(printf %s "$target" | cut -c4-)" ;; *) id='' ;; esac
+	case "$id" in ''|*[!0-9]*) client_error 'Invalid modem'; return ;; esac
+	case "$arg" in ''|*[!a-z0-9*#-]*) client_error 'Invalid input'; return ;; esac
+	case "$op" in
+	band)
+		info="$(LC_ALL=C mmcli -m "$id" --timeout=2 -K 2>/dev/null | client_bands supported)"
+		[ -n "$info" ] && { [ "$arg" = any ] || printf '%s\n' "$info" | grep -Fxq -- "$arg"; } ||
+			{ client_error 'Unsupported band'; return; }
+		mmcli -m "$id" --timeout=6 --set-current-bands="$arg" >/dev/null 2>&1 ||
+			{ client_error 'Band change unavailable'; return; }
+		response="$arg" ;;
+	ussd)
+		printf '%s\n' "$arg" | grep -Eq '^\*[0-9][0-9*]{0,28}#$' || { client_error 'Invalid code'; return; }
+		LC_ALL=C mmcli -m "$id" --timeout=2 --3gpp-ussd-status -K 2>/dev/null |
+			grep -Eq 'modem[.]3gpp[.]ussd[.]status[[:space:]]*:[[:space:]]*idle[[:space:]]*$' ||
+			{ client_error 'USSD unavailable'; return; }
+		response="$(mmcli -m "$id" --timeout=12 --3gpp-ussd-initiate="$arg" 2>/dev/null)" ||
+			{ client_error 'USSD unavailable'; return; } ;;
+	*) client_error 'Invalid operation'; return ;;
+	esac
+	client_json
+	json_add_string result "$response"
+	json_dump
+}
+client_modem_read() {
+	local target host base values field value id info dev count
+	target="$(client_arg target)"
+	case "$target" in
+	wan:*)
+		host="$(printf %s "$target" | cut -c5-)"
+		client_ipv4 "$host" && client_gateways | grep -Fxq "$host" || { client_error 'Gateway unavailable'; return; }
+		base="http://$host"
+		values="$(curl -q -fs --noproxy '*' -b /dev/null --max-filesize 131072 --connect-timeout 1 --max-time 2 \
+			-o /dev/null "$base/" "$base/api/monitoring/status" "$base/api/monitoring/traffic-statistics" "$base/api/monitoring/check-notifications" |
+			client_hilink_fields)"
+		client_json
+		if [ -n "$values" ]; then
+			json_add_string driver HiLink
+			while read -r field value; do
+				json_add_string "$field" "$value"
+			done <<EOF
+$values
+EOF
+		else
+			json_add_string driver WAN
+		fi
+		dev="$(ip -4 route show default | awk -v h="$host" '$3==h && $4=="dev" {print $5;exit}')"
+		case "$dev" in ''|*[!A-Za-z0-9_.-]*|.|..) ;; *)
+			for field in rx_bytes tx_bytes; do
+				count="$(cat "/sys/class/net/$dev/statistics/$field" 2>/dev/null)" && json_add_string "$field" "$count"
+			done ;;
+		esac
+		json_dump ;;
+	mm:*)
+		id="$(printf %s "$target" | cut -c4-)"
+		case "$id" in ''|*[!0-9]*) client_error 'Invalid modem'; return ;; esac
+		info="$(LC_ALL=C mmcli -m "$id" --timeout=3 -K 2>/dev/null)" || { client_error 'Modem unavailable'; return; }
+		info="$info
+$(LC_ALL=C mmcli -m "$id" --timeout=2 --3gpp-ussd-status -K 2>/dev/null | grep 'modem[.]3gpp[.]ussd[.]status')"
+		client_json
+		json_add_string driver ModemManager
+		json_add_string supported "$(printf '%s\n' "$info" | client_bands supported | tr '\n' ' ')"
+		json_add_string current "$(printf '%s\n' "$info" | client_bands current | tr '\n' ' ')"
+		while IFS=: read -r field value; do
+			field="$(printf %s "$field" | tr -d ' []')"
+			case "$field" in
+				modem.generic.model|modem.generic.manufacturer|modem.generic.state|modem.generic.signal-quality.value|modem.3gpp.operator-name|modem.generic.access-technologies.value1|modem.3gpp.ussd.status)
+					value="$(printf %s "$value" | sed 's/^[[:space:]]*//' | cut -c1-80)"
+					[ "$value" = '--' ] || json_add_string "$(printf %s "$field" | tr '.-' '__')" "$value" ;;
+			esac
+		done <<EOF
+$info
+EOF
+		json_dump ;;
+	*) client_error 'Select a modem' ;;
+	esac
+}
+
 client_json() {
 	. /usr/share/libubox/jshn.sh
 	json_init
@@ -395,7 +518,9 @@ cat <<'EOF'
 {
 	"getStatus": {},
 	"speedTest": {},
-	"modemStatus": {},
+	"listModems": {},
+	"modemAction": { "target": "", "operation": "", "value": "" },
+	"modemStatus": { "target": "" },
 	"getClients": {},
 	"getClientDetail": { "mac": "" },
 	"getWifiInterfaces": {},
@@ -442,20 +567,9 @@ if [ "$1" = "call" ]; then
 			done
 			json_dump
 			;;
-		modemStatus)
-			# Public HiLink counters only. No user-supplied host, redirects or persistent cookies.
-			base=http://192.168.8.1
-			values="$(curl -q -fs --noproxy '*' -b /dev/null --max-filesize 131072 --connect-timeout 1 --max-time 2 \
-				-o /dev/null "$base/" "$base/api/monitoring/status" "$base/api/monitoring/traffic-statistics" "$base/api/monitoring/check-notifications" |
-				awk -F '[<>]' '$2 ~ /^(SignalIcon|SignalIconNr|CurrentDownloadRate|CurrentUploadRate|UnreadMessage|ConnectionStatus)$/ && $3 ~ /^[0-9]+$/ {print $2,$3}')"
-			client_json
-			while read -r field value; do
-				[ -n "$field" ] && json_add_string "$field" "$value"
-			done <<EOF
-$values
-EOF
-			json_dump
-			;;
+		listModems) client_modems ;;
+		modemAction) client_mm_action ;;
+		modemStatus) client_modem_read ;;
 		speedTest)
 			# One bounded measurement per router, initiated by an administrator.
 			lock=/tmp/easywrt-speed.lock
