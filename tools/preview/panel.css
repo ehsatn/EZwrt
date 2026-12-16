@@ -30,3 +30,27 @@
 .mk .pv output{overflow-wrap:anywhere}
 @media(max-width:600px){.mk .pv-actions{gap:6px}.mk .pv button{padding:7px 10px;font-size:13px}.mk .pv-row>.pv-actions{width:100%}}
 .mk .pv.compact .pv-row{padding-block:6px}
+
+.mk .pv .mk-card-title{font-size:17px;margin-bottom:16px}
+.mk .pv .ew-list,.mk .pv .ew-list>div:has(>.pv-row){display:grid;gap:12px;min-width:0}
+.mk .pv .pv-bar{margin:0}
+.mk .pv .pv-row{border:1px solid var(--line);border-radius:15px;padding:16px;gap:12px}
+.mk .pv .pv-row.selected{border-color:var(--zgz-accent);background:var(--tint)}
+.mk .pv .pv-row>.mk-ico{width:42px;height:42px;padding:10px;background:var(--tint);color:var(--zgz-accent);border-radius:12px;box-sizing:border-box}
+.mk .pv-row>div:nth-child(2){min-width:min(145px,100%);flex:1;overflow-wrap:anywhere}
+.mk .pv-row small{display:flex;gap:8px;flex-wrap:wrap;color:var(--muted)}
+.mk .pv-row small bdi+bdi{border-inline-start:1px solid var(--line);padding-inline-start:8px}
+.mk .pv .pv-actions{gap:6px}
+.mk .pv :is(.pv-actions,.pv-bar,.pv-row) button{display:inline-flex;align-items:center;gap:6px;padding:7px 10px;font-size:13px}
+.mk .pv button .mk-ico{width:16px;height:16px}
+.mk .pv .pv-bar>a,.mk .pv .pv-actions>a{text-decoration:none;padding:6px}
+.mk .pv .ew-list>p{margin:0;padding:10px 14px;background:var(--soft);border-radius:10px}
+.mk.mk-dark .pv button.danger,.mk.mk-dark .pv-dialog button.danger{color:#ffabb5}
+.mk.mk-dark .pv input::placeholder,.mk.mk-dark .pv-dialog input::placeholder{color:var(--muted);opacity:1}
+.mk .pv.compact .pv-row{padding-block:7px}
+@media(max-width:700px){
+ .mk .pv .pv-row{padding:12px}
+ .mk .pv .pv-row .pv-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));width:100%}
+ .mk .pv .pv-row button{justify-content:center;font-size:12px;padding:5px}
+ .mk .pv .pv-bar select{flex:1}
+}

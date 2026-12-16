@@ -790,7 +790,7 @@ return baseclass.extend({
 					'site-icons/' + (site.icon || site.id + (site.id === 'arvancloud' ? '.svg' : '.ico'));
 				return socialCheck('pwp-chk-' + site.id, custom ? site.name : _(site.name), site.mark, site.colour, site.url,
 					site.mark ? null : icon);
-			}) : [E('a', { 'href': checkSettings }, _('Select test sites in Apearance.'))])),
+			}) : [E('a', { 'href': checkSettings }, _('Connection check settings'))])),
 			usageCard(), trafficHistory(), devicesCard(), coreCard()
 		]);
 

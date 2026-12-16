@@ -1,5 +1,5 @@
 // Local LuCI adapter. All RPC responses stay in this browser.
-import {panel,sync,fastest} from './panel.js';
+import {db,panel,sync,fastest} from './panel.js';
 let revision;
 if(location.hostname==='127.0.0.1')
 setInterval(async () => {
@@ -124,7 +124,8 @@ function showModal(title,content){
     dlg.showModal();
 }
 const env={baseclass,view:baseclass,dom:{content:(el,n)=>el.replaceChildren(...[n].flat())},L,E,rpc,
-    poll:{add(){}},ui:{showModal,hideModal:()=>document.querySelector('dialog')?.close(),addNotification:(_,el)=>notice(el.textContent),createHandlerFn:(ctx,fn)=>fn.bind(ctx)},uci:{load:async()=>{},get:(a,b,k)=>k==='lang'?lang:undefined},navigation:{}};
+    poll:{add(){}},ui:{showModal,hideModal:()=>document.querySelector('dialog')?.close(),addNotification:(_,el)=>notice(el.textContent),createHandlerFn:(ctx,fn)=>fn.bind(ctx)},uci:{load:async()=>{},get:(a,b,k)=>k==='lang'?lang:
+        k==='connection_check_sites'?['ig','reddit','x'].filter((id,i)=>db.options['check'+['Instagram','Reddit','X'][i]]!==false):undefined},navigation:{}};
 async function load(file){
     const src=await fetch('/'+file+'.js').then(r=>r.text());
     return Function(...Object.keys(env),src+'\n//# sourceURL='+file+'.js')(...Object.values(env));
@@ -146,9 +147,12 @@ if(page==='users'||page==='lab'){
     const links=await load('zirgozar/nodelink'),qr=await load('zirgozar/qr');
     view.append(env.pui.page([panel(page,E,env.pui,links,qr,notice)]));
 }else view.append(env.pui.page(env.status.render([state,traffic]).top));
+window.addEventListener('hashchange',()=>{
+    if(page==='appearance'||page==='other')location.reload();
+});
 for(const a of document.querySelectorAll('a[href^="/admin/services/zirgozar/"]')){
     const name=a.pathname.split('/').pop();
-    if(pages.includes(name))a.href='/?'+name;
+    if(pages.includes(name))a.href='/?'+name+a.hash;
     if(name==='settings')a.href=a.hash.includes('node')?'/?nodes':'/';
 }
 document.addEventListener('click',e=>{

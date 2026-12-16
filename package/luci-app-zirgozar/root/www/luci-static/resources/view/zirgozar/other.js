@@ -14,6 +14,7 @@
 
 'use strict';
 'require view';
+'require view.zirgozar.appearance as appearance';
 'require form';
 'require rpc';
 'require ui';
@@ -48,7 +49,8 @@ return view.extend({
 			/* One ubus list and a lookup per interface: a tenth of a second,
 			   for the interface list and nothing else. */
 			pui.loadInfo('lan', callLan).catch(function() { return {}; }),
-			uci.load('zirgozar').catch(function() { return null; })
+			uci.load('zirgozar').catch(function() { return null; }),
+			appearance.loadLed()
 		]);
 	},
 
@@ -58,10 +60,11 @@ return view.extend({
 		var lan = (data && data[0]) || {};
 		var m, s, o, i;
 
-		m = new form.Map('zirgozar', _('Other Settings'));
+		m = new form.Map('zirgozar');
 
 		/* ------------------------------------------------ Delay Settings */
 		s = m.section(form.NamedSection, 'config', 'zirgozar', _('Delay Settings'));
+		s.prefGroup = 'general';
 		pui.collapseSection(s, 'delay');
 		s.anonymous = true;
 
@@ -117,6 +120,7 @@ return view.extend({
 
 		/* ------------------------------------------- Forwarding Settings */
 		s = m.section(form.NamedSection, 'config', 'zirgozar', _('Forwarding Settings'));
+		s.prefGroup = 'network';
 		pui.collapseSection(s, 'forwarding');
 		s.anonymous = true;
 
@@ -197,6 +201,7 @@ return view.extend({
 
 		/* ---------------------------------------------- sing-box-lx Settings */
 		s = m.section(form.NamedSection, 'config', 'zirgozar', 'sing-box-lx');
+		s.prefGroup = 'advanced';
 		pui.collapseSection(s, 'singbox-lx');
 		s.anonymous = true;
 		o = s.option(form.ListValue, 'lx_decoy_mode', _('QUIC anti-sniff paths'),
@@ -239,6 +244,7 @@ return view.extend({
 
 		/* -------------------------------------------------- Xray Settings */
 		s = m.section(form.NamedSection, 'config', 'zirgozar', _('Xray Settings'));
+		s.prefGroup = 'advanced';
 		pui.collapseSection(s, 'xray');
 		s.anonymous = true;
 
@@ -334,6 +340,7 @@ return view.extend({
 		/* ------------------------------------------- Xray noise packets */
 		s = m.section(form.GridSection, 'xray_noise_packets', _('Xray Noise Packets'),
 			E('span', { 'style': 'color:#ef4444' }, _('To send noise packets, select "Noise" in Xray Settings.')));
+		s.prefGroup = 'advanced';
 		s.addremove = true;
 		s.anonymous = true;
 		s.sortable = true;
@@ -362,6 +369,7 @@ return view.extend({
 		/* ----------------------------------------------- load balancing */
 		s = m.section(form.NamedSection, 'config', 'zirgozar', _('Load Balancing'),
 			_('HAProxy, from App Update, spreads connections over the servers below and leaves out one that stops answering. Point a config at 127.0.0.1 and the port to use them.'));
+		s.prefGroup = 'network';
 		s.anonymous = true;
 
 		o = s.option(form.Flag, 'balancing_enable', _('Enable Load Balancing'));
@@ -389,6 +397,7 @@ return view.extend({
 		o.depends('balancing_enable', '1');
 
 		s = m.section(form.GridSection, 'haproxy_config', _('Load balancing servers'));
+		s.prefGroup = 'network';
 		s.addremove = true;
 		s.anonymous = true;
 		s.sortable = true;
@@ -419,6 +428,7 @@ return view.extend({
 
 		/* ------------------------------------------------------ traffic */
 		s = m.section(form.NamedSection, 'config', 'zirgozar', _('Traffic history'));
+		s.prefGroup = 'general';
 		s.anonymous = true;
 
 		o = s.option(form.Flag, 'stats_enabled', _('Traffic statistics'),
@@ -449,6 +459,17 @@ return view.extend({
 			]);
 		};
 
+		appearance.addFields(m, data && data[2]);
+		/* Preserve LuCI's single map, dependencies and save lifecycle across categories. */
+		m.children.forEach(function(section) {
+			var render = section.render;
+			section.render = function() {
+				return Promise.resolve(render.apply(this, arguments)).then(function(el) {
+					if (el && el.setAttribute) el.setAttribute('data-pref', section.prefGroup);
+					return el;
+				});
+			};
+		});
 		return m.render().then(function(mapEl) {
 			/* The router's clock: not a setting, one button. */
 			var clock = pui.card(_('Router clock'), 'clock', '#f59e0b', E('div', {}, [
@@ -464,7 +485,10 @@ return view.extend({
 				}, 'clock')
 			]));
 			pui.sortable(mapEl, 'zirgozar');
-			return pui.page([ mapEl, clock ]);
+			var menu = pui.card(_('Menu layout'), 'monitor', null, pui.layoutPicker());
+			menu.setAttribute('data-pref','display');
+			clock.setAttribute('data-pref','general');
+			return pui.page([pui.preferences([menu, mapEl, clock])]);
 		});
 	}
 });

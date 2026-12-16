@@ -48,7 +48,7 @@
 		}
 	},
 	"admin/services/zirgozar/other": {
-		"title": "Other Settings",
+		"title": "Settings",
 		"order": 40,
 		"action": {
 			"type": "view",
@@ -56,11 +56,10 @@
 		}
 	},
 	"admin/services/zirgozar/appearance": {
-		"title": "Apearance",
 		"order": 45,
 		"action": {
 			"type": "view",
-			"path": "zirgozar/appearance"
+			"path": "zirgozar/other"
 		}
 	},
 	"admin/services/zirgozar/server": {

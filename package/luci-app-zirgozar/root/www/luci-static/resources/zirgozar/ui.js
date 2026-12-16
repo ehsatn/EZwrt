@@ -727,8 +727,7 @@ var PAGES = [
 	[ 'settings',  'home',     'Home' ],
 	[ 'nodes',     'layers',   'Configs' ],
 	[ 'subscribe', 'rss',      'Subscriptions' ],
-	[ 'other',     'grid',     'Other Settings' ],
-	[ 'appearance','sliders', 'Apearance' ],
+	[ 'other', 'sliders', 'Settings' ],
 	[ 'update',    'download', 'App Update' ],
 	[ 'traffic',   'shield',   'Rule Manage' ],
 	[ 'geoview',   'globe',    'Geoview' ],
@@ -769,7 +768,7 @@ function loadInfo(key, request, revision) {
 
 function sidebar(root) {
 	var here = (L.env.dispatchpath || [])[3] || 'settings';
-	here = ({ overview: 'settings', node: 'nodes', shunt_rule: 'traffic' })[here] || here;
+	here = ({ appearance: 'other', overview: 'settings', node: 'nodes', shunt_rule: 'traffic' })[here] || here;
 	var storageKey = 'zirgozar.sidebar.pinned';
 	var pinned = false;
 	try { pinned = window.localStorage.getItem(storageKey) !== '0'; } catch (e) {}
@@ -993,6 +992,47 @@ function setMenuLayout(layout) {
 		sharedFrame.zgzPlaceMenu();
 		sharedFrame.zgzRevealMenuLink();
 	}
+}
+
+function preferences(children) {
+	var fa = i18n.get() === 'fa';
+	var items = [
+		['general','sliders',fa?'عمومی':'General'],
+		['display','monitor',fa?'ظاهر و چراغ‌ها':'Display & LEDs'],
+		['network','globe',fa?'شبکه و اتصال':'Network'],
+		['advanced','cpu',fa?'هسته‌ها':'Cores']
+	];
+	var tabs = E('div', {'class':'ew-tabs','role':'group','aria-label':_('Settings')});
+	var root = E('div', {'class':'ew-prefs'}, [E('h2',{},_('Settings')),tabs].concat(children));
+	function select(key) {
+		root.setAttribute('data-selected',key);
+		items.forEach(function(item,i){ tabs.children[i].setAttribute('aria-pressed',String(item[0]===key)); });
+	}
+	items.forEach(function(item){
+		tabs.appendChild(E('button',{type:'button',click:function(){select(item[0]);}},[icon(item[1]),item[2]]));
+	});
+	select(window.location.hash==='#zgz-connection-check-settings'?'network':
+		(L.env.dispatchpath[3]==='appearance'?'display':'general'));
+	function reveal(el) {
+		var group=el.closest('[data-pref]');
+		if(group) select(group.getAttribute('data-pref'));
+	}
+	root.addEventListener('invalid',function(ev){reveal(ev.target);},true);
+	root.addEventListener('validation-failure',function(ev){reveal(ev.target);},true);
+	return root;
+}
+
+function layoutPicker() {
+	var box=E('div',{'class':'ew-layout'});
+	function sync(){
+		Array.prototype.forEach.call(box.children,function(b){b.setAttribute('aria-pressed',String(menuLayout===b.value));});
+	}
+	['vertical','horizontal'].forEach(function(layout){
+		box.appendChild(E('button',{type:'button',value:layout,click:function(){setMenuLayout(layout);sync();}},
+			[E('span',{'aria-hidden':'true'}),_(layout==='vertical'?'Vertical':'Horizontal'),icon('check')]));
+	});
+	sync();
+	return box;
 }
 
 function page(children, opts) {
@@ -1265,5 +1305,5 @@ return baseclass.extend({
 	sortable: sortable,
 	getMenuLayout: function() { return menuLayout; },
 	setMenuLayout: setMenuLayout,
-	page: page
+	preferences: preferences, layoutPicker: layoutPicker, page: page
 });

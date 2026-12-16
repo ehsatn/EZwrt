@@ -24,7 +24,7 @@ function route(value) {
 }
 
 function markTabs(destination) {
-	var selected = destination.page === 'node' ? 'nodes' : destination.page === 'shunt_rule' ? 'traffic' : destination.page;
+	var selected = destination.page === 'appearance' ? 'other' : destination.page === 'node' ? 'nodes' : destination.page === 'shunt_rule' ? 'traffic' : destination.page;
 	document.querySelectorAll('.mk-sidebar-link').forEach(function(link) {
 		var target = route(link.href), active = target && target.page === selected;
 		if (active) link.setAttribute('aria-current', 'page');
@@ -117,7 +117,7 @@ function navigate(value, popIndex) {
 	if (views[destination.page]) loading = Promise.resolve(views[destination.page]);
 	else {
 		importing = true;
-		loading = L.require('view.zirgozar.' + destination.page).finally(function() { importing = false; });
+		loading = L.require('view.zirgozar.' + (destination.page === 'appearance' ? 'other' : destination.page)).finally(function() { importing = false; });
 	}
 	pending = loading.then(function(instance) {
 		views[destination.page] = instance;

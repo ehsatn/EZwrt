@@ -28,7 +28,10 @@ export function fastest(){
 }
 export function panel(page,E,ui,links,qr,notice){
  const el=(tag,cls,kids)=>E(tag,{class:cls},kids);
- const btn=(title,click,cls='')=>E('button',{type:'button',class:cls,click},title);
+ const btn=(title,click,cls='')=>{
+  const glyph={'افزودن':'plus','افزودن کانفیگ':'plus','افزودن اشتراک':'plus','تست':'pulse','تست گروهی':'pulse','ویرایش':'pencil','حذف':'trash','بررسی نسخه':'refresh','به‌روزرسانی':'refresh','ورود محتوا':'file-plus','QR و کپی':'qr','کانفیگ‌ها':'layers','فعال':'check'}[title];
+  return E('button',{type:'button',class:cls,click},glyph?[ui.icon(glyph),title]:title);
+ };
  const actions=(...items)=>el('div','pv-actions',items);
  const bar=(...items)=>el('div','pv-bar',items);
  const field=(title,input)=>E('label',{},[title,input]);
@@ -36,8 +39,9 @@ export function panel(page,E,ui,links,qr,notice){
  const select=(pairs,value)=>{const s=E('select',{},pairs.map(([v,t])=>E('option',{value:v},t)));s.value=String(value);return s};
  const text=t=>E('p',{},t);
  const root=el('div','pv',[]);
- const card=(title,...body)=>el('section','mk-card',[bar(E('h3',{},title)),...body]);
- const row=(name,detail,buttons,active=false)=>el('div','pv-row'+(active?' selected':''),[E('div',{},[E('b',{dir:'auto'},name),E('small',{dir:'auto'},detail)]),buttons]);
+ const symbols={nodes:'layers',subscribe:'rss',traffic:'shield',geoview:'globe',server:'server',acl:'lock',update:'download',log:'book'};
+ const card=(title,...body)=>ui.card(title,symbols[page]||'grid',null,el('div','ew-list',body));
+ const row=(name,detail,buttons,active=false)=>el('div','pv-row'+(active?' selected':''),[ui.icon(symbols[page]||'grid'),E('div',{},[E('b',{dir:'auto'},name),E('small',{},String(detail).split(' · ').filter(Boolean).map(part=>E('bdi',{},part)))]),buttons]);
  const go=(href,label)=>E('a',{href},label);
  let search='',filter='all',sort='original';
  function commit(msg){save(msg);render();notice(msg)}
@@ -161,16 +165,31 @@ export function panel(page,E,ui,links,qr,notice){
   return card(title,bar(btn('افزودن',()=>edit(),'main'),text('تنظیمات آزمایشی همین تب')), ...items.map(x=>row(x.value,x.mode,actions(
    btn(x.on?'فعال':'خاموش',()=>{x.on=!x.on;commit('وضعیت تغییر کرد')}),btn('ویرایش',()=>edit(x)),btn('حذف',()=>remove(x.value,()=>items.splice(items.indexOf(x),1)),'danger')))),items.length?'':text('فهرست خالی است'));
  }
- function toggle(key,title,initial=true){
-  const on=db.options[key]??initial;
-  return row(title,'',btn(on?'روشن':'خاموش',()=>{db.options[key]=!on;commit(title+' تغییر کرد')},on?'main':''));
+ function settings(){
+  function setting(key,title,detail,icon,initial=true){
+   const sw=E('button',{type:'button',class:'ew-switch',role:'switch','aria-label':title,'aria-checked':String(db.options[key]??initial)});
+   sw.onclick=()=>{db.options[key]=sw.getAttribute('aria-checked')!=='true';sw.setAttribute('aria-checked',String(db.options[key]));save(title+' تغییر کرد');notice('تنظیمات پیش‌نمایش ذخیره شد')};
+   return el('div','ew-option',[ui.icon(icon),el('div','',[E('b',{},title),E('small',{},detail)]),sw]);
+  }
+  function block(group,title,icon,...content){
+   const box=ui.card(title,icon,null,el('div','ew-body',content));
+   box.dataset.pref=group;return box;
+  }
+  return ui.preferences([
+   block('general','اتصال اینترنت','globe',setting('enabled','اتصال اصلی','فعال‌سازی کانفیگ انتخاب‌شده','power'),setting('direct','مسیر مستقیم ایران','اتصال به سایت‌های داخلی بدون تونل','router')),
+   block('general','مصرف و حریم خصوصی','shield',setting('stats','آمار مصرف','ثبت حجم دانلود و آپلود دستگاه‌ها','chart'),setting('ads','مسدود کردن تبلیغات','فیلتر دامنه‌های تبلیغاتی','lock',false)),
+   block('display','چیدمان منو','monitor',ui.layoutPicker(),setting('compact','نمای فشرده کانفیگ‌ها','نمایش ردیف‌های بیشتر در صفحه','list',false)),
+   block('display','چراغ روتر','sun',setting('led','نمایش وضعیت اینترنت','تغییر رنگ چراغ هنگام قطع ارتباط','signal',false)),
+   block('network','بررسی اتصال','pulse',...['Instagram','Reddit','X'].map(site=>setting('check'+site,site,'نمایش در صفحه خانه','globe'))),
+   block('network','مدیریت شبکه','router',go('/?lab','اولویت بازی و شبکه مهمان'),go('/?users&tab=center','کیفیت اینترنت و مسیریابی')),
+   block('advanced','تنظیمات هسته','cpu',go('/?update','بررسی نسخه Xray و Sing-box'),go('/?users&tab=diagnostics','عیب‌یابی روتر'))
+  ]);
  }
  function section(){
   if(collections[page])return records();
   if(page==='nodes')return nodes();
   if(page==='subscribe')return subs();
-  if(page==='other')return card('تنظیمات دیگر',toggle('enabled','اتصال اصلی'),toggle('direct','مسیر مستقیم ایران'),toggle('stats','آمار مصرف'),toggle('ads','مسدود کردن تبلیغات',false),go('/?lab','اولویت بازی و شبکه مهمان'));
-  if(page==='appearance')return card('تنظیمات ظاهری',text('رنگ و زبان را از نوار بالای صفحه تغییر بده.'),row('چیدمان منو','',actions(...['vertical','horizontal'].map((k,i)=>btn(i?'افقی':'عمودی',()=>{localStorage.setItem('zirgozar.menu.layout',k);location.reload()},(localStorage.getItem('zirgozar.menu.layout')||'vertical')===k?'main':'')))),toggle('compact','نمای فشرده کانفیگ‌ها',false));
+  if(page==='other'||page==='appearance')return settings();
   if(page==='update')return card('به‌روزرسانی آزمایشی',...['EasyWRT','Xray','Sing-box','GeoIP'].map(k=>row(k,db.options[k]||'بررسی نشده',btn('بررسی نسخه',()=>{db.options[k]='آخرین نسخه نمونه';commit('بررسی آزمایشی انجام شد')}))));
   if(page==='log'){
    const q=input('','search','جست‌وجو در گزارش‌ها'),out=E('div');

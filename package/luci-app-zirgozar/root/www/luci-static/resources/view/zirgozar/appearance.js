@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
-'require view';
+'require baseclass';
 'require form';
 'require rpc';
 'require ui';
@@ -128,21 +128,10 @@ function ledRuleFields(value, canBlink, readonly, update) {
 	]), E('div', { 'class': 'zgz-led-actions' }, add), error, table ]);
 }
 
-return view.extend({
-	__init__: function() { return pui.mount(this); },
-
-	load: function() {
-		return Promise.all([
-			callLed().catch(function() { return {}; }),
-			uci.load('zirgozar').catch(function() { return null; })
-		]);
-	},
-
-	render: function(data) {
-		i18n.setLang(uci.get('zirgozar', 'config', 'lang'));
-
-		var m = new form.Map('zirgozar'), s, o;
-		var ledInfo = data && data[0];
+return baseclass.extend({
+	loadLed: function() { return callLed().catch(function() { return {}; }); },
+	addFields: function(m, ledInfo) {
+		var s, o;
 		var pendingSiteSave = Promise.resolve();
 		var saveForm = m.save;
 		m.save = function() {
@@ -151,6 +140,7 @@ return view.extend({
 		};
 
 		s = m.section(form.NamedSection, 'config', 'zirgozar', _('Connection check settings'));
+		s.prefGroup = 'network';
 		s.anonymous = true;
 		var savingSites = 0;
 		function waitForSiteSave(event) {
@@ -308,6 +298,7 @@ return view.extend({
 				_('Ping limits are inclusive. Unmatched pings and failed tests show steady red. Disabled follows OpenWrt LED settings.')
 			: _('No supported dimmable RGB indicator was detected on this router.');
 		s = m.section(form.NamedSection, 'config', 'zirgozar', ledTitle);
+		s.prefGroup = 'display';
 		s.anonymous = true;
 		var internetTitle = _('Router internet outage indicator');
 		o = s.option(form.DummyValue, '_led_outage', internetTitle,
@@ -357,17 +348,6 @@ return view.extend({
 			};
 		}
 
-		var layout = pui.getMenuLayout();
-		var select = E('select', { 'id': 'zgz-menu-layout' }, [
-			E('option', { 'value': 'vertical', 'selected': layout === 'vertical' ? '' : null }, _('Vertical')),
-			E('option', { 'value': 'horizontal', 'selected': layout === 'horizontal' ? '' : null }, _('Horizontal'))
-		]);
-		select.addEventListener('change', function() { pui.setMenuLayout(select.value); });
-
-		var menu = pui.card(_('Apearance'), 'sliders', null, E('label', { 'class': 'mk-field' }, [
-			E('span', {}, _('Menu layout')),
-			select
-		]));
 		var renderContents = m.renderContents;
 		m.renderContents = function() { return renderContents.call(m).then(function(mapEl) {
 			var sites = mapEl.querySelector('[data-field="cbid.zirgozar.config.connection_check_sites"]');
@@ -385,6 +365,5 @@ return view.extend({
 			if (toggle) toggle.setAttribute('aria-label', pingLedTitle);
 			return mapEl;
 		}); };
-		return m.render().then(function(mapEl) { return pui.page([ menu, mapEl ]); });
 	}
 });
