@@ -25,6 +25,8 @@ R = 'www/luci-static/resources/'
 MODULES = {'quality','gaming','routing','family','modem','safety','home'}
 MODULE_DIR = LUCi+'usr/share/easywrt/'
 FILES = {
+    **{'package/zirgozar/files/'+name: 'usr/libexec/'+name
+       for name in ('zgz-common.sh','zgz-led','zgz-mkconfig')},
     'package/zirgozar/files/zgz-probe': 'usr/libexec/zgz-probe',
     'package/zirgozar/files/zgz-cores': 'usr/libexec/zgz-cores',
     'package/zirgozar/files/luci.zirgozar_clients': 'usr/libexec/rpcd/luci.zirgozar_clients',
@@ -39,8 +41,8 @@ GUARD = [LUCi + R + 'zirgozar/' + name for name in
     LUCi + 'usr/share/rpcd/acl.d/luci-app-zirgozar.json',
     LUCi+R+'zirgozar/center.css', LUCi+R+'view/zirgozar/users/center.js', LUCi+'etc/init.d/easywrt',
     *[MODULE_DIR+name+'.sh' for name in sorted(MODULES|{'core','tick'})],
-    'package/zirgozar/files/zgz-probe','package/zirgozar/files/zgz-cores',
-    'tools/preview', 'tools/easywrt_sync.py', 'package/zirgozar/files/luci.zirgozar_clients']
+    *FILES,
+    'tools/preview', 'tools/easywrt_sync.py']
 os.environ.update(GIT_TERMINAL_PROMPT='0', GH_PROMPT_DISABLED='1', GCM_INTERACTIVE='Never')
 
 def require(ok, message):
@@ -183,7 +185,7 @@ def sync(publish, local_build=False, modules=None):
         for path in GUARD:
             if path.startswith('package/'):
                 require(path in changes,'Missing customization '+path)
-        for name in ('ui','status','clients','i18n','lang_ru','lang_zh','../view/zirgozar/users/diagnostics','../view/zirgozar/users/modems','../view/zirgozar/users/network','../view/zirgozar/users/center','../view/zirgozar/users/details'):
+        for name in ('ui','status','../view/zirgozar/appearance','../view/zirgozar/node','../view/zirgozar/nodes','clients','i18n','lang_ru','lang_zh','../view/zirgozar/users/diagnostics','../view/zirgozar/users/modems','../view/zirgozar/users/network','../view/zirgozar/users/center','../view/zirgozar/users/details'):
             run('node','--check',LUCi+R+'zirgozar/'+name+'.js',cwd=repo)
         for path in ('install.sh','package/zirgozar/files/zgz-cores'):
             require(OWN in (repo/path).read_text('utf8'),'Updater lost fork destination')
