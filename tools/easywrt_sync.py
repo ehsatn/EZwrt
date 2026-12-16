@@ -31,6 +31,8 @@ GUARD = [LUCi + R + 'zirgozar/' + name for name in
     LUCi + R + 'view/zirgozar/users/details.js',
     LUCi + R + 'view/zirgozar/users/diagnostics.js',
     LUCi + R + 'view/zirgozar/users/modems.js',
+    LUCi + R + 'view/zirgozar/users/network.js',
+    LUCi + 'usr/share/luci/menu.d/luci-app-zirgozar.json',
     LUCi + 'usr/share/rpcd/acl.d/luci-app-zirgozar.json',
     'tools/preview', 'tools/easywrt_sync.py', 'package/zirgozar/files/luci.zirgozar_clients']
 os.environ.update(GIT_TERMINAL_PROMPT='0', GH_PROMPT_DISABLED='1', GCM_INTERACTIVE='Never')
@@ -119,7 +121,8 @@ def integrate(git, repo, source, tag):
         git('add','--',path)
         git('commit','-qm',message)
 
-def sync(publish):
+def sync(publish, local_build=False):
+    require(not (local_build and publish),'A rebuild must stay local')
     release=api(UP+'/releases/latest')
     tag=release['tag_name']
     require(re.fullmatch(r'v\d+\.\d+\.\d+-r\d+',tag) and not release['prerelease'],'Invalid release')
@@ -127,7 +130,7 @@ def sync(publish):
     destination=api(OWN)
     require(destination['full_name']==OWN and destination['default_branch']=='master','Unexpected destination')
     existing=api(OWN+'/releases?per_page=5')
-    for item in existing:
+    for item in ([] if local_build else existing):
         if item['tag_name']==tag and not item['draft']:
             return tag+' already published'
         if not item['draft'] and not item['prerelease']:
@@ -168,7 +171,7 @@ def sync(publish):
         for path in GUARD:
             if path.startswith('package/'):
                 require(path in changes,'Missing customization '+path)
-        for name in ('ui','status','clients','i18n','lang_ru','lang_zh','../view/zirgozar/users/diagnostics','../view/zirgozar/users/modems','../view/zirgozar/users/details'):
+        for name in ('ui','status','clients','i18n','lang_ru','lang_zh','../view/zirgozar/users/diagnostics','../view/zirgozar/users/modems','../view/zirgozar/users/network','../view/zirgozar/users/details'):
             run('node','--check',LUCi+R+'zirgozar/'+name+'.js',cwd=repo)
         for path in ('install.sh','package/zirgozar/files/zgz-cores'):
             require(OWN in (repo/path).read_text('utf8'),'Updater lost fork destination')
@@ -180,11 +183,13 @@ def sync(publish):
             run(shell,'-n',path,cwd=repo)
         require(not git('diff','--name-only',before,head,'--','test/test-client-schedule.sh'),'Schedule test changed')
         # Run the installed, trusted policy fixture, never a downloaded shell test.
+        run(shell,Path(__file__).with_name('test-network.sh') if Path(__file__).with_name('test-network.sh').exists()
+            else Path(__file__).resolve().parents[1]/'test/test-network.sh',cwd=repo)
         run(shell,Path(__file__).with_name('test-modems.sh') if Path(__file__).with_name('test-modems.sh').exists()
             else Path(__file__).resolve().parents[1]/'test/test-modems.sh',cwd=repo)
         run(shell,Path(__file__).with_name('test-client-schedule.sh') if Path(__file__).with_name('test-client-schedule.sh').exists()
             else Path(__file__).resolve().parents[1]/'test/test-client-schedule.sh',cwd=repo)
-        out=ROOT/tag
+        out=ROOT/(tag+"-local-"+before[:8] if local_build else tag)
         out.mkdir(exist_ok=True)
         assets={a['name']:a for a in release['assets']}
         files={}
@@ -218,10 +223,11 @@ def sync(publish):
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('--publish',action='store_true')
+    parser.add_argument('--local-build',action='store_true')
     args=parser.parse_args()
     ROOT.mkdir(parents=True,exist_ok=True)
     try:
-        result=sync(args.publish)
+        result=sync(args.publish,args.local_build)
     except Exception:
         result=traceback.format_exc()
         raise

@@ -31,6 +31,21 @@ const responses = {state,traffic,getClients:clients,getSpeedLimits:[],getStatus:
 const model=JSON.parse(sessionStorage.devices||'{"limits":{},"blocked":{},"wifi":{}}');
 function saved(){sessionStorage.devices=JSON.stringify(model);return {success:true}}
 const rpc = {declare:({method,expect})=>async (name,arg,start,end,up,unit)=>{
+    if(method==='networkFeatures')return {ports:['ttyUSB2'],radios:['radio0','radio1'],...model.network};
+    if(method==='gamePriority'){
+        model.network={...model.network,game:name==='on'?arg:null,rates:start+' · '+up+' / '+end+' Kbps',active:name==='on'};
+        return saved();
+    }
+    if(method==='guestNetwork'){
+        model.network={...model.network,guest:name==='on'?start:null,address:'192.168.73.1'};
+        return saved();
+    }
+    if(method==='cellLock'){
+        if(name==='lock')model.cell='2,'+start+','+end+',0';
+        if(name==='unlock')model.cell='0,0,0,0';
+        saved();
+        return {success:true,cell:model.cell||'0,0,0,0'};
+    }
     if(method==='modemAction'){
         if(arg==='band'){model.band=start;saved();return {result:'Demo · '+start}}
         return {result:'Demo USSD · OK'};
@@ -115,15 +130,12 @@ for(const [key,file] of Object.entries({zh:'lang_zh',ru:'lang_ru',i18n:'i18n',pu
 env.i18n.setLang(lang);
 env.frame=env.pui;
 const view=document.querySelector('#view');
-if(page==='lab'){
-    const {lab}=await import('/lab.js');
-    view.append(env.pui.page(lab(E,env.pui,clients,lang)));
-}else if(page==='users'){
+if(page==='users'||page==='lab'){
     env.modemUI=await load('view/zirgozar/users/modems');
     env.clientUI=await load('zirgozar/clients');
     const details=new URLSearchParams(location.search).has('mac');
-    const tab=new URLSearchParams(location.search).get('tab');
-    const dashboard=await load('view/zirgozar/users/'+(details?'details':['wifi','bandwidth','firewall','diagnostics'].includes(tab)?tab:'dashboard'));
+    const tab=page==='lab'?'network':new URLSearchParams(location.search).get('tab');
+    const dashboard=await load('view/zirgozar/users/'+(details?'details':['wifi','bandwidth','firewall','network','diagnostics'].includes(tab)?tab:'dashboard'));
     view.append(await dashboard.render(await dashboard.load()));
 }else if(page!=='settings'){
     const links=await load('zirgozar/nodelink'),qr=await load('zirgozar/qr');
@@ -147,7 +159,7 @@ document.addEventListener('click',e=>{
     e.preventDefault();
     if(a.pathname.endsWith('/users')) location.href='/?users';
     else if(a.pathname.endsWith('/settings')) location.href='/';
-    else if(/\/users\/(wifi|bandwidth|firewall|diagnostics)$/.test(a.pathname)) location.href='/?users&tab='+a.pathname.split('/').pop();
+    else if(/\/users\/(wifi|bandwidth|firewall|network|diagnostics)$/.test(a.pathname)) location.href='/?users&tab='+a.pathname.split('/').pop();
     else if(a.pathname.endsWith('/details')) location.href='/?users&'+a.search.slice(1);
     else if(pages.includes(a.pathname.split('/').pop()))location.href='/?'+a.pathname.split('/').pop();
 },true);

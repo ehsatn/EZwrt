@@ -156,5 +156,9 @@
 	"admin/services/zirgozar/users/diagnostics": {
 		"order": 90,
 		"action": { "type": "view", "path": "zirgozar/users/diagnostics" }
+	},
+	"admin/services/zirgozar/users/network": {
+		"order": 91,
+		"action": { "type": "view", "path": "zirgozar/users/network" }
 	}
 }

@@ -491,6 +491,318 @@ EOF
 	esac
 }
 
+# Session-scoped traffic shaping. Never replace another administrator's root qdisc.
+ez_uint() {
+	case "$1" in ''|*[!0-9]*|0?*) return 1 ;; esac
+	[ "$1" -ge "$2" ] && [ "$1" -le "$3" ]
+}
+ez_queue() {
+	local dev="$1" rate="$2" fast normal
+	fast=$((rate / 4))
+	normal=$((rate - fast))
+	tc qdisc add dev "$dev" root handle e501: htb default 20 &&
+	tc class add dev "$dev" parent e501: classid e501:1 htb rate "$rate"kbit ceil "$rate"kbit quantum 1514 &&
+	tc class add dev "$dev" parent e501:1 classid e501:10 htb rate "$fast"kbit ceil "$rate"kbit prio 0 quantum 1514 &&
+	tc class add dev "$dev" parent e501:1 classid e501:20 htb rate "$normal"kbit ceil "$rate"kbit prio 2 quantum 1514 &&
+	tc qdisc add dev "$dev" parent e501:10 fq_codel &&
+	tc qdisc add dev "$dev" parent e501:20 fq_codel
+}
+ez_owned() {
+	tc qdisc show dev "$1" 2>/dev/null | grep -q '^qdisc htb e501: root'
+}
+ez_game_clear() {
+	local wan lan dev failed=0
+	[ -f /var/run/easywrt-game ] || return 0
+	read -r wan lan rest </var/run/easywrt-game
+	for dev in "$wan" "$lan"; do
+		if ez_owned "$dev"; then tc qdisc del dev "$dev" root handle e501: || failed=1; fi
+	done
+	if nft list table inet easywrt_game >/dev/null 2>&1; then
+		nft delete table inet easywrt_game || failed=1
+	fi
+	[ "$failed" = 0 ] && rm -f /var/run/easywrt-game
+}
+ez_game() {
+	local action mac addr up down wan lan dev
+	action="$(client_arg action)"
+	command -v tc >/dev/null && command -v nft >/dev/null || { client_error 'tc-full / nftables'; return; }
+	if [ "$action" = off ]; then
+		ez_game_clear && echo '{"success":true}' || client_error 'Cleanup failed'
+		return
+	fi
+	[ "$action" = on ] && [ ! -e /var/run/easywrt-game ] && ! nft list table inet easywrt_game >/dev/null 2>&1 ||
+		{ client_error 'Stop existing priority first'; return; }
+	[ "$(uci -q get 'firewall.@defaults[0].flow_offloading')" != 1 ] &&
+	[ "$(uci -q get 'firewall.@defaults[0].flow_offloading_hw')" != 1 ] ||
+		{ client_error 'Disable flow offloading first'; return; }
+	mac="$(client_mac "$(client_arg mac)")" || { client_error 'Invalid MAC'; return; }
+	addr="$(client_arg ip)"
+	up="$(client_arg up)"
+	down="$(client_arg down)"
+	client_ipv4 "$addr" && ez_uint "$up" 256 1000000 && ez_uint "$down" 256 1000000 ||
+		{ client_error 'Invalid IP or rate'; return; }
+	wan="$(ip -4 route show default | awk '$1=="default"{for (i=2;i<NF;i++) if ($i=="dev") {print $(i+1);exit}}')"
+	lan="$(ip -4 neigh show to "$addr" | awk -v m="$mac" '$2=="dev" && $4=="lladdr" && toupper($5)==m {print $3;exit}')"
+	[ "$wan" != "$lan" ] && client_lan | tr ' ' '\n' | grep -Fxq -- "$lan" || { client_error 'Client must be online on LAN'; return; }
+	for dev in "$wan" "$lan"; do
+		case "$dev" in ''|*[!a-zA-Z0-9_.-]*|-*) client_error 'Unsupported interface'; return ;; esac
+		tc qdisc show dev "$dev" | grep -Eq '^qdisc (noqueue|fq_codel|pfifo_fast|mq) 0: root' ||
+			{ client_error 'Existing QoS or unsupported interface'; return; }
+	done
+	printf '%s %s %s %s %s %s\n' "$wan" "$lan" "$mac" "$addr" "$up" "$down" >/var/run/easywrt-game || { client_error 'State unavailable'; return; }
+	# Set the HTB class before source NAT. Match the device MAC on upload.
+	if ez_queue "$wan" "$up" && ez_queue "$lan" "$down" && nft -f - <<EOF
+table inet easywrt_game {
+ chain forward {
+  type filter hook forward priority -5; policy accept;
+  iifname "$lan" oifname "$wan" ether saddr $mac ip saddr $addr counter meta priority set 0xe5010010
+  iifname "$wan" oifname "$lan" ip daddr $addr counter meta priority set 0xe5010010
+ }
+}
+EOF
+	then
+		echo '{"success":true}'
+	else
+		ez_game_clear >&2
+		client_error 'Check kmod-sched-core, HTB, fq_codel and nftables'
+	fi
+}
+ez_free_subnet() {
+	# Check both aggregate routes and more specific routes, including /32 hosts.
+	awk -v n="$1" '
+	function ip(a) { return (((a[1]*256+a[2])*256+a[3])*256+a[4]) }
+	BEGIN { start=(192*65536+168*256+n)*256 }
+	$1=="default" { have_default=1; next }
+	{
+		split($1,r,"/")
+		if (split(r[1],a,"[.]")!=4) next
+		base=ip(a); bits=(r[2]==""?32:r[2])
+		if (base<=start+255 && base+2^(32-bits)>start) used=1
+	}
+	END {exit (used || !have_default)}'
+}
+ez_guest_batch() {
+	local network="$1" radio="$2" ssid="$3" pass="$4"
+	cat <<EOF
+set network.ezgbridge=device
+set network.ezgbridge.name='br-ezguest'
+set network.ezgbridge.type='bridge'
+set network.ezguest=interface
+set network.ezguest.device='br-ezguest'
+set network.ezguest.proto='static'
+set network.ezguest.ipaddr='$network.1'
+set network.ezguest.netmask='255.255.255.0'
+set network.ezguest.delegate='0'
+set dhcp.ezguest=dhcp
+set dhcp.ezguest.interface='ezguest'
+set dhcp.ezguest.start='100'
+set dhcp.ezguest.limit='100'
+set dhcp.ezguest.leasetime='1h'
+set firewall.ezguest=zone
+set firewall.ezguest.name='ezguest'
+add_list firewall.ezguest.network='ezguest'
+set firewall.ezguest.input='REJECT'
+set firewall.ezguest.output='ACCEPT'
+set firewall.ezguest.forward='REJECT'
+set firewall.ezgdns=rule
+set firewall.ezgdns.name='EasyWRT-Guest-DNS'
+set firewall.ezgdns.src='ezguest'
+set firewall.ezgdns.proto='tcp udp'
+set firewall.ezgdns.dest_port='53'
+set firewall.ezgdns.target='ACCEPT'
+set firewall.ezgdhcp=rule
+set firewall.ezgdhcp.name='EasyWRT-Guest-DHCP'
+set firewall.ezgdhcp.src='ezguest'
+set firewall.ezgdhcp.proto='udp'
+set firewall.ezgdhcp.dest_port='67'
+set firewall.ezgdhcp.family='ipv4'
+set firewall.ezgdhcp.target='ACCEPT'
+set firewall.ezgprivate=rule
+set firewall.ezgprivate.name='EasyWRT-Guest-Private'
+set firewall.ezgprivate.src='ezguest'
+set firewall.ezgprivate.dest='*'
+set firewall.ezgprivate.proto='all'
+add_list firewall.ezgprivate.dest_ip='10.0.0.0/8'
+add_list firewall.ezgprivate.dest_ip='172.16.0.0/12'
+add_list firewall.ezgprivate.dest_ip='192.168.0.0/16'
+add_list firewall.ezgprivate.dest_ip='100.64.0.0/10'
+add_list firewall.ezgprivate.dest_ip='169.254.0.0/16'
+set firewall.ezgprivate.target='REJECT'
+set firewall.ezgwan=forwarding
+set firewall.ezgwan.src='ezguest'
+set firewall.ezgwan.dest='wan'
+set firewall.ezgwan.family='ipv4'
+set wireless.ezguest=wifi-iface
+set wireless.ezguest.device='$radio'
+set wireless.ezguest.mode='ap'
+set wireless.ezguest.network='ezguest'
+set wireless.ezguest.ssid='$ssid'
+set wireless.ezguest.encryption='psk2'
+set wireless.ezguest.key='$pass'
+set wireless.ezguest.isolate='1'
+set wireless.ezguest.easywrt='1'
+EOF
+}
+ez_guest() (
+	umask 077
+	action="$(client_arg action)"
+	sections='network.ezgbridge network.ezguest dhcp.ezguest firewall.ezguest firewall.ezgdns firewall.ezgdhcp firewall.ezgprivate firewall.ezgwan wireless.ezguest'
+	configs='firewall network dhcp wireless'
+	command -v fw4 >/dev/null && command -v wifi >/dev/null && [ -x /etc/init.d/dnsmasq ] ||
+		{ client_error 'Requires fw4, Wi-Fi and dnsmasq'; exit; }
+	[ -z "$(uci -q changes)" ] || { client_error 'Apply pending UCI changes first'; exit; }
+	case "$action" in
+	on)
+		for section in $sections; do
+			if uci -q get "$section" >/dev/null; then client_error 'Guest configuration already exists'; exit; fi
+		done
+		uci -q show firewall | grep -q "\.name='wan'$" || { client_error 'WAN zone missing'; exit; }
+		if uci -q show firewall | grep -q "\.name='ezguest'$" || ip link show br-ezguest >/dev/null 2>&1; then
+			client_error 'Guest interface name in use'; exit
+		fi
+		radio="$(client_arg radio)"
+		ssid="$(client_arg ssid)"
+		pass="$(client_arg key)"
+		case "$radio" in ''|*[!A-Za-z0-9_]*) client_error 'Invalid radio'; exit ;; esac
+		[ "$(uci -q get "wireless.$radio")" = wifi-device ] && [ "$(uci -q get "wireless.$radio.disabled")" != 1 ] ||
+			{ client_error 'Radio is unavailable'; exit; }
+		case "$ssid$pass" in *"'"*|*\\*) client_error 'Unsupported quote or backslash'; exit ;; esac
+		[ -n "$ssid" ] && [ "$(printf %s "$ssid" | wc -c)" -le 32 ] &&
+		[ "$(printf %s "$ssid$pass" | LC_ALL=C tr -d '[:cntrl:]' | wc -c)" = "$(printf %s "$ssid$pass" | wc -c)" ] &&
+		printf '%s\n' "$pass" | LC_ALL=C grep -Eq '^[ -~]{12,63}$' ||
+			{ client_error 'Check SSID and password'; exit; }
+		network=
+		for n in 73 147 214 245; do
+			if ip -4 route show | ez_free_subnet "$n"; then
+				network="192.168.$n"; break
+			fi
+		done
+		[ -n "$network" ] || { client_error 'No free guest subnet'; exit; } ;;
+	off)
+		[ "$(uci -q get wireless.ezguest.easywrt)" = 1 ] || { client_error 'No EasyWRT guest'; exit; }
+		configs='wireless dhcp network firewall' ;;
+	*) client_error 'Unknown action'; exit ;;
+	esac
+	dir="$(mktemp -d /tmp/ezguest.XXXXXX)" || { client_error 'Backup failed'; exit; }
+	trap 'rm -f "$dir"/network "$dir"/wireless "$dir"/dhcp "$dir"/firewall; rmdir "$dir"' EXIT
+	for c in $configs; do
+		cp -p "/etc/config/$c" "$dir/$c" || { client_error 'Backup failed'; exit; }
+	done
+	guest_reload() {
+		ubus call network reload >/dev/null && /etc/init.d/firewall reload >&2 &&
+			/etc/init.d/dnsmasq reload >&2 && wifi reload >&2
+	}
+	guest_apply() {
+		if [ "$action" = on ]; then
+			ez_guest_batch "$network" "$radio" "$ssid" "$pass" | uci -q batch || return 1
+			for section in $sections; do uci -q get "$section" >/dev/null || return 1; done
+			[ "$(uci -q get wireless.ezguest.key)" = "$pass" ] &&
+			[ "$(uci -q get wireless.ezguest.network)" = ezguest ] &&
+			[ "$(uci -q get firewall.ezguest.input)" = REJECT ] &&
+			[ "$(uci -q get firewall.ezguest.forward)" = REJECT ] || return 1
+		else
+			for section in $sections; do uci -q delete "$section" || return 1; done
+		fi
+		for c in $configs; do uci -q commit "$c" || return 1; done
+		fw4 check >&2 && guest_reload || return 1
+		[ "$action" = on ] || return 0
+		for n in 1 2 3 4 5 6 7 8; do
+			if [ "$(ubus call network.interface.ezguest status | jsonfilter -e '@.up')" = true ] &&
+				ubus call network.wireless status | jsonfilter -e "@.$radio.interfaces[*].section" | grep -Fxq ezguest &&
+				nft list chain inet fw4 forward_ezguest >/dev/null 2>&1; then return 0; fi
+			sleep 1
+		done
+		return 1
+	}
+	if guest_apply; then
+		echo '{"success":true}'
+	else
+		ok=1
+		for c in $configs; do
+			uci -q revert "$c"
+			cp -p "$dir/$c" "/etc/config/$c" || ok=0
+		done
+		guest_reload || ok=0
+		if [ "$ok" = 1 ]; then client_error 'Guest failed, previous settings restored'
+		else trap - EXIT; client_error "Check router, backup: $dir"; fi
+	fi
+)
+ez_ports() {
+	local path node
+	command -v atinout >/dev/null && command -v timeout >/dev/null || return 0
+	for node in /sys/class/tty/ttyUSB*; do
+		[ -c "/dev/$(basename "$node")" ] || continue
+		path="$(readlink -f "$node/device")"
+		while [ -n "$path" ] && [ "$path" != / ]; do
+			if [ -f "$path/idVendor" ]; then
+				[ "$(cat "$path/idVendor")" = 2c7c ] && basename "$node"
+				break
+			fi
+			path="$(dirname "$path")"
+		done
+	done
+}
+ez_at() {
+	printf '%s\n' "$1" | timeout 3 atinout - "/dev/$port" - 2>/dev/null | tr -d '\r'
+}
+ez_cell() {
+	local port action freq pci result expected
+	port="$(client_arg port)"
+	action="$(client_arg action)"
+	case "$port" in ttyUSB[0-9]|ttyUSB[0-9][0-9]) ;; *) client_error 'Invalid port'; return ;; esac
+	ez_ports | grep -Fxq "$port" || { client_error 'Dedicated Quectel AT port required'; return; }
+	if command -v fuser >/dev/null && fuser "/dev/$port" >/dev/null 2>&1; then client_error 'Port busy'; return; fi
+	ez_at ATI | grep -Eq '^(EC2[015]|EG(9[15]|2[15])|EM05)' &&
+	ez_at 'AT+QNWLOCK=?' | grep -Fq '"common/lte"' || { client_error 'Unsupported AT dialect'; return; }
+	case "$action" in
+	read) ;;
+	lock)
+		freq="$(client_arg freq)"
+		pci="$(client_arg pci)"
+		ez_uint "$freq" 0 262143 && ez_uint "$pci" 0 503 || { client_error 'Invalid EARFCN / PCI'; return; }
+		ez_at 'AT+QCFG="nwscanmode"' | grep -Eiq '"nwscanmode",[ ]*3([, ]|$)' ||
+			{ client_error 'LTE-only mode required'; return; }
+		expected="2,$freq,$pci"
+		ez_at "AT+QNWLOCK=\"common/lte\",$expected" | grep -qx OK || { client_error 'Lock not acknowledged'; return; } ;;
+	unlock)
+		ez_at 'AT+QNWLOCK="common/lte",0' | grep -qx OK || { client_error 'Unlock not acknowledged'; return; } ;;
+	*) client_error 'Unknown action'; return ;;
+	esac
+	result="$(ez_at 'AT+QNWLOCK="common/lte"' | tr -d ' ' | sed -n 's/^+QNWLOCK:"common\/lte",//p')"
+	printf '%s\n' "$result" | grep -Eq '^[012],[0-9]+,[0-9]+,0$' ||
+		{ client_error 'Cell status unconfirmed. Read again'; return; }
+	case "$action" in
+	lock) [ "$result" = "$expected,0" ] || { client_error 'Lock not confirmed'; return; } ;;
+	unlock) case "$result" in 0,*) ;; *) client_error 'Check after modem restart'; return ;; esac ;;
+	esac
+	printf '{"success":true,"cell":"%s"}\n' "$result"
+}
+ez_features() {
+	local wan lan mac addr up down item
+	client_json
+	if [ -f /var/run/easywrt-game ]; then
+		read -r wan lan mac addr up down </var/run/easywrt-game
+		json_add_string game "$mac"
+		json_add_string rates "$addr · $down / $up Kbps"
+		if ez_owned "$wan" && ez_owned "$lan" && nft list table inet easywrt_game >/dev/null 2>&1; then
+			json_add_boolean active 1
+		fi
+	fi
+	if [ "$(uci -q get wireless.ezguest.easywrt)" = 1 ]; then
+		json_add_string guest "$(uci -q get wireless.ezguest.ssid)"
+		json_add_string address "$(uci -q get network.ezguest.ipaddr)"
+	fi
+	json_add_array radios
+	for item in $(uci -q show wireless | sed -n 's/^wireless\.\([A-Za-z0-9_]*\)=wifi-device$/\1/p'); do
+		[ "$(uci -q get "wireless.$item.disabled")" = 1 ] || json_add_string '' "$item"
+	done
+	json_close_array
+	json_add_array ports
+	for item in $(ez_ports); do json_add_string '' "$item"; done
+	json_close_array
+	json_dump
+}
+
 client_json() {
 	. /usr/share/libubox/jshn.sh
 	json_init
@@ -517,6 +829,10 @@ if [ "$1" = "list" ]; then
 cat <<'EOF'
 {
 	"getStatus": {},
+	"networkFeatures": {},
+	"gamePriority": { "action": "", "mac": "", "ip": "", "up": "", "down": "" },
+	"guestNetwork": { "action": "", "radio": "", "ssid": "", "key": "" },
+	"cellLock": { "action": "", "port": "", "freq": "", "pci": "" },
 	"speedTest": {},
 	"listModems": {},
 	"modemAction": { "target": "", "operation": "", "value": "" },
@@ -544,6 +860,14 @@ if [ "$1" = "call" ]; then
 	INPUT=$(cat)
 
 	case "$METHOD" in
+		networkFeatures) ez_features ;;
+		gamePriority|guestNetwork|cellLock)
+			client_start_write || { client_error 'Settings busy'; exit; }
+			case "$METHOD" in
+				gamePriority) ez_game ;;
+				guestNetwork) ez_guest ;;
+				cellLock) ez_cell ;;
+			esac ;;
 		getStatus)
 			MEM_TOTAL=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo 2>/dev/null || echo 0)
 			MEM_FREE=$(awk '/^MemAvailable:/ {print int($2/1024); exit}' /proc/meminfo 2>/dev/null || echo 0)
