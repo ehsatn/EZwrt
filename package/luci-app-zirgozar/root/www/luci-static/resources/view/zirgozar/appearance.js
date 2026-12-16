@@ -233,8 +233,7 @@ return view.extend({
 		};
 
 		var titleField = s.option(form.Value, 'connection_check_custom_title', _('Custom site title'));
-		var urlField = s.option(form.Value, 'connection_check_custom_url', _('Custom site URL'),
-			_('Custom sites use the Zirgozar logo.'));
+		var urlField = s.option(form.Value, 'connection_check_custom_url', _('Custom site URL'));
 		titleField.validate = function(section, value) {
 			return !String(value || '').trim() ||
 				!!checksites.normalizeUrl(urlField.formvalue(section)) || _('Enter a valid HTTP or HTTPS URL.');

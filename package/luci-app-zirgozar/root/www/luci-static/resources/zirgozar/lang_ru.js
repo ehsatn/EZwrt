@@ -5,6 +5,20 @@
 'require baseclass';
 
 return baseclass.extend({ strings: {
+	"Diagnostics": "Диагностика",
+	"Daily internet pause": "Ежедневная пауза интернета",
+	"Pause at": "Отключить в",
+	"Resume at": "Включить в",
+	"Save schedule": "Сохранить расписание",
+	"Remove schedule": "Убрать расписание",
+	"Uses your current time zone offset. Overnight periods are supported.": "Используется текущее смещение часового пояса. Можно указать ночной интервал.",
+	"Invalid time range.": "Недопустимый интервал.",
+	"Router dashboard": "Панель роутера",
+	"Daily traffic": "Трафик по дням",
+	"No traffic history yet": "Нет истории трафика",
+	"Connected devices": "Подключенные устройства",
+	"View devices": "Все устройства",
+	"Export CSV": "Экспорт CSV",
 	"Strict policy does not allow compatibility approvals.": "Строгая политика не допускает подтверждений совместимости.",
 	"Strict policy does not allow compatibility approvals. Change the cryptography policy in Basic Settings to use this configuration.": "Строгая политика не допускает подтверждений совместимости. Чтобы использовать эту конфигурацию, измените политику криптографии в основных настройках.",
 	"Cryptography policy": "Политика криптографии",

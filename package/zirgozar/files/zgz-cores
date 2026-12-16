@@ -189,7 +189,7 @@ core_install_error() {
 }
 
 softfloat_release_url() {
-	printf 'https://github.com/%s/releases/download/v%s/%s\n' "$SELF_REPO" "$(zgz_version)" "$1"
+	printf 'https://github.com/dreamboxone/zirgozar/releases/download/v%s/%s\n' "$(zgz_version)" "$1"
 }
 
 core_archive_checksum() {
@@ -659,7 +659,7 @@ install_warpplus() {
 	[ -z "${ZGZ_CORE_RELEASE:-}" ] || _url="https://github.com/$_wrepo/releases/download/$ZGZ_CORE_RELEASE/${_wk}_linux-$_asset.zip"
 	if [ "$_asset" = arm-softfloat ]; then
 		_local_tag="v$(zgz_version)"
-		_url="https://github.com/$SELF_REPO/releases/download/$_local_tag/${_wk}_linux-arm-softfloat.zip"
+		_url="https://github.com/dreamboxone/zirgozar/releases/download/$_local_tag/${_wk}_linux-arm-softfloat.zip"
 	fi
 	_zip="$(dirname "$_target")/$_wk.zip"
 	_size="$(remote_size "$_url")"
@@ -1022,7 +1022,7 @@ repo_of() {
 		mihomo)   echo "$MIHOMO_REPO" ;;
 		sslocal)  echo "$SSRUST_REPO" ;;
 		xray-patterniha) echo "$PATTERNIHA_REPO" ;;
-		zirgozar) echo "dreamboxone/zirgozar" ;;
+		zirgozar) echo "ehsatn/EZwrt" ;;
 	esac
 	return 0
 }
@@ -1415,7 +1415,7 @@ cmd_list_cached() {
 # How it went is left in SELF_RESULT for the page: "ok <version>" or
 # "error <why>". The page cannot be told any other way, because the install
 # restarts the very service it would be asking.
-SELF_REPO=dreamboxone/zirgozar
+SELF_REPO=ehsatn/EZwrt
 SELF_RESULT="$ZGZ_RUN/self-update"
 CORE_RESULT="${ZGZ_CORE_RESULT:-$ZGZ_RUN/core-result}"
 SELF_DIR=/tmp/zirgozar-update

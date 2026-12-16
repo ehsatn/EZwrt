@@ -1,0 +1,188 @@
+// Standalone preview. No LuCI calls or subscription downloads on page load.
+const schemes=['vless','vmess','trojan','ss','ssr','hysteria','hysteria2','hy2','tuic','socks','socks5','http','https','wireguard','wg','anytls','ssh'];
+const demo=(host,name,scheme='vless')=>scheme+'://00000000-0000-4000-8000-000000000001@'+host+'.example.org:443?security=tls#'+encodeURIComponent(name);
+const seed={nodes:[
+ {id:1,name:'Frankfurt 03',uri:demo('fra','Frankfurt 03'),ms:64},
+ {id:2,name:'Amsterdam 02',uri:demo('ams','Amsterdam 02','trojan'),ms:78,sub:1},
+ {id:3,name:'Helsinki 01',uri:demo('hel','Helsinki 01'),ms:105,sub:1}],
+ subs:[{id:1,name:'Europe',url:'https://example.org/demo',period:'24',enabled:true}],
+ active:1,events:['پنل آزمایشی آماده است'],options:{},rules:[],acl:[],server:[]};
+export const db=JSON.parse(sessionStorage.ezwrtPanel||'null')||seed;
+function save(msg){
+ db.events.unshift(new Date().toLocaleTimeString('fa-IR')+'  '+msg);
+ db.events.length=Math.min(100,db.events.length);
+ sessionStorage.ezwrtPanel=JSON.stringify(db);
+}
+export function sync(state){
+ const node=db.nodes.find(n=>n.id===db.active);
+ if(node) Object.assign(state,{server:node.name,protocol:node.uri.split(':')[0].toUpperCase(),host:host(node.uri),latency_ms:node.ms||0});
+ else Object.assign(state,{server:'',host:'',protocol:'',latency_ms:0});
+ state.route_ir=db.options.direct!==false;
+ state.stats_enabled=db.options.stats!==false;
+ if(!node||db.options.enabled===false) Object.assign(state,{enabled:false,running:false,connected:false,status:'idle'});
+}
+function host(uri){try{return new URL(uri).hostname||'—'}catch{return '—'}}
+export function fastest(){
+ const n=db.nodes.filter(x=>x.ms).sort((a,b)=>a.ms-b.ms)[0];
+ if(n){db.active=n.id;save('انتخاب سریع‌ترین کانفیگ');location.reload()}
+}
+export function panel(page,E,ui,links,qr,notice){
+ const el=(tag,cls,kids)=>E(tag,{class:cls},kids);
+ const btn=(title,click,cls='')=>E('button',{type:'button',class:cls,click},title);
+ const actions=(...items)=>el('div','pv-actions',items);
+ const bar=(...items)=>el('div','pv-bar',items);
+ const field=(title,input)=>E('label',{},[title,input]);
+ const input=(value='',type='text',placeholder='')=>E('input',{type,value,placeholder,dir:'auto'});
+ const select=(pairs,value)=>{const s=E('select',{},pairs.map(([v,t])=>E('option',{value:v},t)));s.value=String(value);return s};
+ const text=t=>E('p',{},t);
+ const root=el('div','pv',[]);
+ const card=(title,...body)=>el('section','mk-card',[bar(E('h3',{},title)),...body]);
+ const row=(name,detail,buttons,active=false)=>el('div','pv-row'+(active?' selected':''),[E('div',{},[E('b',{dir:'auto'},name),E('small',{dir:'auto'},detail)]),buttons]);
+ const go=(href,label)=>E('a',{href},label);
+ let search='',filter='all',sort='original';
+ function commit(msg){save(msg);render();notice(msg)}
+ function modal(title,fields,submit,label='ذخیره'){
+  const error=E('div',{role:'alert'});
+  const dlg=el('dialog','pv-dialog',[]);
+  const ok=E('button',{type:'submit',class:'main'},label);
+  const close=()=>dlg.close();
+  const form=E('form',{submit:async e=>{
+   e.preventDefault();ok.disabled=true;
+   try{await submit();close()}catch(err){error.textContent=err.message;ok.disabled=false}
+  }},[bar(E('h3',{},title),btn('بستن',close)),...fields,error,submit?actions(ok,btn('انصراف',close)):'']);
+  dlg.append(form);dlg.onclose=()=>dlg.remove();document.querySelector('.mk').append(dlg);dlg.showModal();
+ }
+ function remove(title,fn){modal('تایید حذف',[text(title)],()=>{fn();commit('حذف شد')},'حذف')}
+ function read(raw,sub){
+  let data=raw.trim();
+  if(!data.includes('://')){
+   try{data=new TextDecoder().decode(Uint8Array.from(atob(data.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)))}catch{}
+  }
+  return data.split(/\r?\n/).map(x=>x.trim()).filter(Boolean).map((uri,i)=>{
+   const scheme=uri.split('://')[0].toLowerCase();
+   if(!schemes.includes(scheme)||!/^[-\w]+:\/\/[^#\s]+/.test(uri)||(!['vmess','ss','ssr'].includes(scheme)&&host(uri)==='—'))
+    throw Error('لینک سطر '+(i+1)+' معتبر نیست');
+   return {id:cryptoId(),uri,sub,name:links.nameFromLink(uri)||host(uri)};
+  });
+ }
+ function cryptoId(){return Array.from(crypto.getRandomValues(new Uint32Array(3))).join('-')}
+ function editor(node,sub){
+  const name=input(node?.name||'');
+  const box=E('textarea',{dir:'ltr',placeholder:'vless://…\ntrojan://…',spellcheck:'false'},node?.uri||'');
+  const file=E('input',{type:'file',accept:'.txt,.conf,.list',change:async()=>{if(file.files[0])box.value=await file.files[0].text()}});
+  modal(node?'ویرایش کانفیگ':sub?'ورود محتوای اشتراک':'افزودن کانفیگ',[
+   field('نام اختیاری',name),field('لینک‌ها، هر لینک در یک سطر یا متن Base64',box),file,
+   btn('نمونه',()=>box.value=demo('par','Paris 04')+'\n'+demo('lon','London 05','trojan')),
+   text('محتوا در همین تب می‌ماند. برای آزمایش از لینک نمونه استفاده کن.')],()=>{
+    const items=read(box.value,sub?.id);
+    if(!items.length||node&&items.length!==1)throw Error('تعداد لینک‌ها را بررسی کن');
+    const seen=new Set(db.nodes.filter(n=>n!==node).map(n=>n.uri));
+    const unique=items.filter(n=>!seen.has(n.uri)&&seen.add(n.uri));
+    if(!unique.length)throw Error('این کانفیگ از قبل وجود دارد');
+    if(name.value.trim())unique.forEach((n,i)=>n.name=name.value.trim()+(unique.length>1?' '+(i+1):''));
+    if(node)Object.assign(node,{name:unique[0].name,uri:unique[0].uri,ms:null});
+    else db.nodes.push(...unique);
+    if(sub)sub.updated=Date.now();
+    commit(node?'کانفیگ ویرایش شد':unique.length+' کانفیگ اضافه شد');
+   });
+ }
+ function share(node){
+  const box=E('textarea',{dir:'ltr',readonly:''},node.uri);
+  const code=qr.svg(node.uri,220);
+  modal('اشتراک‌گذاری',[code||text('لینک برای QR طولانی است'),box,btn('کپی لینک',async()=>{
+   try{await navigator.clipboard.writeText(node.uri)}catch{box.select();if(!document.execCommand('copy'))return notice('لینک را دستی کپی کن')}
+   notice('کپی شد');
+  },'main')]);
+ }
+ function ping(n){n.ms=38+Math.floor(Math.random()*148)}
+ function nodes(){
+  const q=input(search,'search','جست‌وجوی نام، سرور یا پروتکل');
+  const group=select([['all','همه منابع'],['manual','دستی'],...db.subs.map(s=>[s.id,s.name])],filter);
+  const order=select([['original','ترتیب ورود'],['ms','کمترین تاخیر'],['name','نام']],sort);
+  const list=E('div'),count=E('small');
+  const visible=()=>db.nodes.filter(n=>(filter==='all'||filter===String(n.sub||'manual'))&&[n.name,host(n.uri),n.uri.split(':')[0]].join(' ').toLowerCase().includes(search.toLowerCase())).sort((a,b)=>sort==='ms'?(a.ms||Infinity)-(b.ms||Infinity):sort==='name'?a.name.localeCompare(b.name):0);
+  function draw(){
+   const items=visible();count.textContent=items.length+' از '+db.nodes.length+' کانفیگ';
+   list.replaceChildren(...items.map(n=>{
+    const active=n.id===db.active;
+    return row(n.name,[n.uri.split(':')[0].toUpperCase(),host(n.uri),db.subs.find(s=>s.id===n.sub)?.name||'دستی',n.ms?n.ms+' ms':'—'].join(' · '),
+     actions(btn(active?'فعال':'انتخاب',()=>{db.active=active?null:n.id;commit(active?'انتخاب لغو شد':'سرور فعال تغییر کرد')},active?'main':''),
+     btn('تست',()=>{ping(n);commit('تست نمونه انجام شد')}),btn('ویرایش',()=>editor(n)),btn('QR و کپی',()=>share(n)),
+     btn('حذف',()=>remove(n.name,()=>{db.nodes=db.nodes.filter(x=>x!==n);if(active)db.active=null}),'danger')),active)
+   }));
+   if(!items.length)list.append(text('کانفیگی پیدا نشد'));
+  }
+  q.oninput=()=>{search=q.value;draw()};group.onchange=()=>{filter=group.value;draw()};order.onchange=()=>{sort=order.value;draw()};draw();
+  return card('کانفیگ‌ها',bar(actions(btn('افزودن کانفیگ',()=>editor(),'main'),btn('تست گروهی',()=>{visible().forEach(ping);commit('تاخیرها شبیه‌سازی شدند')}),go('/?subscribe','اشتراک‌ها')),count),bar(q,group,order),list,text('تاخیرها شبیه‌سازی شده‌اند. انتخاب سرور در صفحه خانه نمایش داده می‌شود.'));
+ }
+ function subscription(s){
+  const name=input(s?.name),url=input(s?.url,'url','https://…'),period=select([['0','دستی'],['6','۶ ساعت'],['12','۱۲ ساعت'],['24','روزانه']],s?.period||'24');
+  modal(s?'ویرایش اشتراک':'افزودن اشتراک',[field('نام',name),field('آدرس اشتراک',url),field('دوره به‌روزرسانی آزمایشی',period),
+   btn('نمونه',()=>{name.value='Asia';url.value='https://example.org/asia'}),
+   text('برای آدرس‌های دلخواه محتوای فایل را دستی وارد کن. این محیط درخواست شبکه نمی‌فرستد.')],()=>{
+    const address=url.value.trim();
+    if(!name.value.trim()||!/^https?:\/\/[^/]/i.test(address))throw Error('نام و لینک معتبر وارد کن');
+    if(db.subs.some(x=>x!==s&&x.url===address))throw Error('اشتراک تکراری است');
+    const data={name:name.value.trim(),url:address,period:period.value};
+    if(s)Object.assign(s,data);else db.subs.push({...data,id:cryptoId(),enabled:true});
+    commit('اشتراک ذخیره شد');
+   });
+ }
+ function refresh(s){
+  if(!s.enabled)return;
+  if(new URL(s.url).hostname!=='example.org')return editor(null,s);
+  const items=read(['tokyo','osaka'].map((h,i)=>demo(h+'-'+db.subs.indexOf(s),s.name+' '+(i+1))).join('\n'),s.id);
+  db.nodes.push(...items.filter(n=>!db.nodes.some(x=>x.uri===n.uri)));s.updated=Date.now();commit('داده نمونه همگام شد');
+ }
+ function subs(){
+  return card('اشتراک‌ها',bar(btn('افزودن اشتراک',()=>subscription(),'main'),go('/?nodes','کانفیگ‌ها')),
+   text('به‌روزرسانی برای نمونه‌ها شبیه‌سازی می‌شود. برای سایر منابع از ورود فایل یا متن استفاده کن.'),
+   ...db.subs.map(s=>row(s.name,[host(s.url),db.nodes.filter(n=>n.sub===s.id).length+' کانفیگ',s.period==='0'?'دستی':s.period+' ساعت',s.updated?new Date(s.updated).toLocaleString('fa-IR'):''].join(' · '),
+    actions(btn(s.enabled?'فعال':'غیرفعال',()=>{s.enabled=!s.enabled;commit('وضعیت ذخیره شد')},s.enabled?'main':''),
+    s.enabled?btn('به‌روزرسانی',()=>refresh(s)):'',btn('ورود محتوا',()=>editor(null,s)),
+    btn('کانفیگ‌ها',()=>location.href='/?nodes&source='+s.id),btn('ویرایش',()=>subscription(s)),
+    btn('حذف',()=>remove('اشتراک حذف و کانفیگ‌ها به بخش دستی منتقل شوند؟',()=>{
+     db.subs=db.subs.filter(x=>x!==s);db.nodes.filter(n=>n.sub===s.id).forEach(n=>delete n.sub)
+    }),'danger')))),db.subs.length?'':text('هنوز اشتراکی اضافه نشده است'));
+ }
+ const collections={traffic:['مدیریت قوانین','دامنه یا IP',['مستقیم','تونل','مسدود']],acl:['کنترل دسترسی','IP یا MAC دستگاه',['مجاز','مسدود','مستقیم']],server:['سمت سرور','پورت',['SOCKS','HTTP','Shadowsocks']]};
+ function records(){
+  const [title,label,choices]=collections[page],items=db[page==='traffic'?'rules':page];
+  function edit(item){
+   const value=input(item?.value),mode=select(choices.map(c=>[c,c]),item?.mode||choices[0]);
+   modal(title,[field(label,value),field('نوع',mode)],()=>{
+    const v=value.value.trim();
+    if(!v||page==='server'&&(!/^\d+$/.test(v)||+v<1||+v>65535))throw Error('مقدار معتبر وارد کن');
+    if(items.some(x=>x!==item&&x.value===v))throw Error('تکراری است');
+    if(item)Object.assign(item,{value:v,mode:mode.value});else items.push({value:v,mode:mode.value,on:true});
+    commit('ذخیره شد');
+   });
+  }
+  return card(title,bar(btn('افزودن',()=>edit(),'main'),text('تنظیمات آزمایشی همین تب')), ...items.map(x=>row(x.value,x.mode,actions(
+   btn(x.on?'فعال':'خاموش',()=>{x.on=!x.on;commit('وضعیت تغییر کرد')}),btn('ویرایش',()=>edit(x)),btn('حذف',()=>remove(x.value,()=>items.splice(items.indexOf(x),1)),'danger')))),items.length?'':text('فهرست خالی است'));
+ }
+ function toggle(key,title,initial=true){
+  const on=db.options[key]??initial;
+  return row(title,'',btn(on?'روشن':'خاموش',()=>{db.options[key]=!on;commit(title+' تغییر کرد')},on?'main':''));
+ }
+ function section(){
+  if(collections[page])return records();
+  if(page==='nodes')return nodes();
+  if(page==='subscribe')return subs();
+  if(page==='other')return card('تنظیمات دیگر',toggle('enabled','اتصال اصلی'),toggle('direct','مسیر مستقیم ایران'),toggle('stats','آمار مصرف'),toggle('ads','مسدود کردن تبلیغات',false),go('/?lab','اولویت بازی و شبکه مهمان'));
+  if(page==='appearance')return card('تنظیمات ظاهری',text('رنگ و زبان را از نوار بالای صفحه تغییر بده.'),row('چیدمان منو','',actions(...['vertical','horizontal'].map((k,i)=>btn(i?'افقی':'عمودی',()=>{localStorage.setItem('zirgozar.menu.layout',k);location.reload()},(localStorage.getItem('zirgozar.menu.layout')||'vertical')===k?'main':'')))),toggle('compact','نمای فشرده کانفیگ‌ها',false));
+  if(page==='update')return card('به‌روزرسانی آزمایشی',...['EasyWRT','Xray','Sing-box','GeoIP'].map(k=>row(k,db.options[k]||'بررسی نشده',btn('بررسی نسخه',()=>{db.options[k]='آخرین نسخه نمونه';commit('بررسی آزمایشی انجام شد')}))));
+  if(page==='log'){
+   const q=input('','search','جست‌وجو در گزارش‌ها'),out=E('div');
+   q.oninput=()=>out.replaceChildren(...db.events.filter(e=>e.includes(q.value)).map(text));q.oninput();
+   return card('گزارش فعالیت این تب',bar(q,btn('پاک کردن',()=>remove('همه گزارش‌ها پاک شوند؟',()=>db.events=[]))),out);
+  }
+  const q=input('','text','192.168.10.1'),out=E('output');
+  return card('موقعیت‌یاب',field('IP',q),btn('بررسی',()=>{
+   out.textContent=/^(192\.168\.|10\.|127\.|172\.(1[6-9]|2\d|3[01])\.)/.test(q.value)?'شبکه محلی':'داده مکانی در پیش‌نمایش موجود نیست'
+  },'main'),out);
+ }
+ function render(){root.classList.toggle('compact',!!db.options.compact);root.replaceChildren(section())}
+ filter=new URLSearchParams(location.search).get('source')||'all';
+ render();return root;
+}

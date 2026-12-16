@@ -16,7 +16,7 @@
 		"write": {
 			"ubus": {
 				"luci.zirgozar": [ "action" ],
-				"luci.zirgozar_clients": [ "setMacFilter", "setFirewallRule", "deleteFirewallRule", "setSpeedLimit", "deleteSpeedLimit" ]
+				"luci.zirgozar_clients": [ "speedTest", "setMacFilter", "setSchedule", "setFirewallRule", "deleteFirewallRule", "setSpeedLimit", "deleteSpeedLimit" ]
 			},
 			"file": {
 				"/tmp/zirgozar-restore": [ "write" ]

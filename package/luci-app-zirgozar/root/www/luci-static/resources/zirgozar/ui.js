@@ -3,10 +3,8 @@
  * Copyright (C) 2026 dreamboxone <https://t.me/routekernel1>
  * Part of Zirgozar - https://github.com/dreamboxone/zirgozar
  *
- * The frame every page is drawn in, built the way Makhzan builds its own -
- * the same author's other LuCI application - out of Makhzan's stylesheet and
- * Makhzan's pieces: the banner with the logo and the version, a collapsible sidebar, cards, metrics, buttons, and the footer with the Telegram group. Light
- * and dark follow the LuCI theme until the reader picks one.
+ * EasyWRT shared LuCI frame. The light theme is the default. Users may
+ * select the dark palette or inherit their LuCI appearance.
  */
 
 'use strict';
@@ -84,41 +82,13 @@ function icon(name, cls) {
 	return s;
 }
 
-function iconPaint() {
-	var paint = E('span', { 'class': 'zgz-icon-paint', 'aria-hidden': 'true' });
-	/* Use viewBox coordinates so the reflection aligns across separate paths. */
-	paint.innerHTML = '<svg width="0" height="0" focusable="false" xmlns="http://www.w3.org/2000/svg"><defs>' +
-		'<linearGradient id="zgz-icon-cobalt" gradientUnits="userSpaceOnUse" x1="3" y1="1" x2="20" y2="23">' +
-			'<stop offset="0" class="zgz-icon-light"/><stop offset=".32" class="zgz-icon-mid"/>' +
-			'<stop offset=".41" class="zgz-icon-glint"/><stop offset=".64" class="zgz-icon-mid"/>' +
-			'<stop offset="1" class="zgz-icon-deep"/>' +
-		'</linearGradient>' +
-		'<linearGradient id="zgz-icon-ice" gradientUnits="userSpaceOnUse" x1="3" y1="1" x2="20" y2="23">' +
-			'<stop offset="0" stop-color="#fff"/><stop offset=".5" stop-color="#f0f7ff"/>' +
-			'<stop offset="1" stop-color="#90ddff"/>' +
-		'</linearGradient>' +
-	'</defs></svg>';
-	return paint;
-}
+var PROJECT_URL = 'https://github.com/ehsatn/EZwrt';
 
-/* The artwork, transparent, at the height asked for - sixty on the banner, as
-   Makhzan's own wordmark is. The banner is dark, so it takes the light
-   version; the footer shows whichever suits the page. */
-function logoImg(file, height, cls) {
-	return E('img', {
-		'class': 'mk-logo ' + (cls || ''),
-		'src': L.resource('zirgozar/' + file) + '?v=' + BUILD,
-		'alt': 'Zirgozar',
-		'style': 'height:' + height + 'px'
-	});
-}
-
-var PROJECT_URL = 'https://github.com/dreamboxone/zirgozar';
-
-function projectLogo(cls, images) {
-	var label = _('Download Zirgozar');
-	return E('a', { 'class': 'mk-project-logo ' + (cls || ''), 'href': PROJECT_URL,
-		'target': '_blank', 'rel': 'noopener noreferrer', 'aria-label': label, 'title': label }, images);
+function projectLogo(cls) {
+	var mark = E('img', { 'class':'ez-mark', 'src':L.resource('zirgozar/ezwrt.png'), 'alt':'' });
+	return E('a', { 'class': 'mk-project-logo ' + cls, 'href': PROJECT_URL, 'dir':'ltr',
+		'target': '_blank', 'rel': 'noopener noreferrer', 'aria-label': 'EasyWRT · GitHub' },
+		[mark, E('span', {'class':'ez-name'}, [E('b', {}, 'Easy'), 'WRT'])]);
 }
 
 /* The browser keeps these files, and LuCI asks for them under its own
@@ -161,7 +131,7 @@ function freshen(installed, stamp) {
 	var v = L.env.resource_version ? '?v=' + L.env.resource_version : '';
 	Promise.all(OWN_FILES.map(function(f) {
 		return fetch(L.env.base_url + '/' + f + '.js' + v, { cache: 'reload' }).catch(function() {});
-	}).concat([ fetch(L.resource('zirgozar/theme.css') + '?v=' + BUILD, { cache: 'reload' }).catch(function() {}) ])).then(function() {
+	}).concat([ fetch(L.resource('zirgozar/theme.css') + '?v=' + BUILD + '-ez2', { cache: 'reload' }).catch(function() {}) ])).then(function() {
 		if (older || changed) location.reload();
 	});
 }
@@ -431,7 +401,7 @@ function versionText(v) {
 function themeMode() {
 	var saved = null;
 	try { saved = localStorage.getItem('zirgozar-theme'); } catch (e) {}
-	return saved === 'dark' || saved === 'light' ? saved : 'auto';
+	return saved === 'dark' || saved === 'auto' ? saved : 'light';
 }
 
 /* Sample native LuCI widgets outside our styled subtree. This also supports
@@ -722,23 +692,21 @@ function hero(root, version) {
 		freshen(st.version, st.ui);
 	}).catch(function() {});
 
-	var heroLogo = projectLogo('zgz-hero-logo', [
-		logoImg('logo-light.png', 60, 'zgz-logo-inverse'),
-		logoImg('logo.png', 60, 'zgz-logo-normal')
-	]);
+	var heroLogo = projectLogo('zgz-hero-logo');
 
 	var themes = E('div', { 'class': 'mk-seg mk-theme-switch', 'role': 'group', 'aria-label': _('Display mode') }, [ auto, light, dark ]);
 	root.zgzSyncHeader = function() { matchControlHeight(language.trigger, themes); };
 	return E('div', { 'class': 'mk-hero' }, [
-		E('div', { 'class': 'mk-brand' }, [ E('div', {}, [
-			E('h2', { 'aria-label': 'Zirgozar' }, [ heroLogo, ver ]),
-			E('p', {}, _('A total VPN manger for your router'))
-		]) ]),
+		E('div', { 'class': 'mk-brand' }, [
+			E('h2', { 'aria-label':'EasyWRT' }, heroLogo),
+			E('div', { 'class':'ez-heading' }, [E('strong', {}, _('Router dashboard')), ver])
+		]),
 		E('div', { 'class': 'mk-row mk-hero-controls' }, [
-			themes,
-			E('div', { 'class': 'mk-language-column' }, language.elements.concat([
-				E('div', { 'class': 'mk-uptime' }, [ E('span', {}, _('Uptime')), uptime ])
-			]))
+			E('div', { 'class':'mk-uptime' }, [
+				icon('clock'), E('div', {}, [E('span', {}, _('Uptime')), uptime])
+			]),
+			E('div', { 'class':'mk-language-column' }, language.elements),
+			themes
 		])
 	]);
 }
@@ -793,7 +761,7 @@ function sidebar(root) {
 	here = ({ overview: 'settings', node: 'nodes', shunt_rule: 'traffic' })[here] || here;
 	var storageKey = 'zirgozar.sidebar.pinned';
 	var pinned = false;
-	try { pinned = window.localStorage.getItem(storageKey) === '1'; } catch (e) {}
+	try { pinned = window.localStorage.getItem(storageKey) !== '0'; } catch (e) {}
 
 	var pin = E('button', { 'type': 'button', 'class': 'mk-sidebar-button mk-sidebar-pin',
 		'aria-label': _('Pin sidebar'), 'title': _('Pin sidebar') }, icon('pin'));
@@ -815,14 +783,11 @@ function sidebar(root) {
 	var backdrop = E('div', { 'class': 'mk-sidebar-backdrop', 'aria-hidden': 'true' });
 	var panel = E('aside', { 'id': 'zgz-sidebar-panel', 'class': 'mk-sidebar-panel' }, [
 		E('div', { 'class': 'mk-sidebar-brand' }, [
-			projectLogo('', [
-				logoImg('logo.png', 29, 'mk-sidebar-logo-dark'),
-				logoImg('logo-light.png', 29, 'mk-sidebar-logo-light')
-			]),
-			E('span', { 'class': 'mk-sidebar-label' }, i18n.get() === 'fa' ? 'زیرگذر' : 'Zirgozar'),
+			icon('menu'),
+			E('span', { 'class':'mk-sidebar-label' }, ({fa:'منو', ru:'Меню', zh:'菜单'})[i18n.get()] || 'Menu'),
 			pin, close
 		]),
-		E('nav', { 'class': 'mk-sidebar-links', 'aria-label': _('Zirgozar navigation') }, PAGES.map(function(p) {
+		E('nav', { 'class': 'mk-sidebar-links', 'aria-label': 'EasyWRT' }, PAGES.map(function(p) {
 			var label = _(p[2]);
 			return E('a', {
 				'class': 'mk-sidebar-link',
@@ -878,13 +843,7 @@ function sidebar(root) {
 
 function footer() {
 	return E('div', { 'class': 'mk-footer' }, [
-		projectLogo('', [
-			logoImg('logo.png', 26, 'mk-logo-dark'),
-			logoImg('logo-light.png', 26, 'mk-logo-light')
-		]),
-		E('div', {}, 'Zirgozar · Copyright © 2026 dreamboxone · GNU AGPLv3 · ' + _('No warranty')),
-		E('a', { 'href': 'https://t.me/routekernel1', 'target': '_blank', 'rel': 'noopener noreferrer', 'class': 'mk-link' },
-			[ icon('send'), 'Telegram · t.me/routekernel1' ]),
+		E('div', {}, 'EasyWRT · Based on Zirgozar · Copyright © 2026 dreamboxone · GNU AGPLv3 · ' + _('No warranty')),
 		/* The AGPL asks that people using this over a network can get its
 		   source. This is where it is. */
 		E('a', { 'href': PROJECT_URL, 'target': '_blank', 'rel': 'noopener noreferrer', 'class': 'mk-link' },
@@ -1057,11 +1016,11 @@ function page(children, opts) {
 	}
 	root.appendChild(E('link', {
 		'rel': 'stylesheet',
-		'href': L.resource('zirgozar/theme.css') + '?v=' + BUILD,
+		'href': L.resource('zirgozar/theme.css') + '?v=' + BUILD + '-ez2',
 		'load': show,
 		'error': show
 	}));
-	root.appendChild(iconPaint());
+
 	window.setTimeout(show, 1500);
 	var dark = themeMode() === 'dark';
 	if (dark) root.classList.add('mk-dark');

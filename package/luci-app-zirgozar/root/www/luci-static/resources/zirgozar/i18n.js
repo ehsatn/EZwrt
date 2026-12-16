@@ -45,6 +45,20 @@ var LANGUAGES = { en: 'English', fa: 'فارسی', zh: '简体中文', ru: 'Ру
 var CATALOGS = { zh: zh.strings, ru: ru.strings };
 
 var FA = {
+	"Diagnostics": "عیب‌یابی",
+	"Daily internet pause": "قطع روزانه اینترنت",
+	"Pause at": "زمان قطع",
+	"Resume at": "زمان اتصال",
+	"Save schedule": "ذخیره زمان‌بندی",
+	"Remove schedule": "حذف زمان‌بندی",
+	"Uses your current time zone offset. Overnight periods are supported.": "ساعت محلی فعلی شما مبناست. زمان اتصال می‌تواند روز بعد باشد.",
+	"Invalid time range.": "بازه زمانی معتبر نیست.",
+	'Router dashboard': 'داشبورد روتر',
+	'Daily traffic': 'مصرف روزانه',
+	'No traffic history yet': 'هنوز داده‌ای برای نمایش نیست',
+	'Connected devices': 'دستگاه‌های متصل',
+	'View devices': 'مشاهده دستگاه‌ها',
+	'Export CSV': 'خروجی CSV',
 	'Strict policy does not allow compatibility approvals.': 'سیاست سخت‌گیرانه تایید سازگاری نمی‌پذیرد.',
 	'Strict policy does not allow compatibility approvals. Change the cryptography policy in Basic Settings to use this configuration.': 'سیاست سخت‌گیرانه تایید سازگاری نمی‌پذیرد. برای استفاده از این کانفیگ، سیاست رمزنگاری را در تنظیمات اصلی تغییر دهید.',
 	'Cryptography policy': 'سیاست رمزنگاری',
@@ -2484,6 +2498,12 @@ function nodeWord(s) {
 }
 
 function tr(s) {
+	var translated = translate(s);
+	if (typeof translated !== 'string' || typeof s !== 'string' || s.indexOf('Zirgozar') < 0) return translated;
+	return translated.replace(/Zirgozar|زیرگذر/g, 'EasyWRT');
+}
+
+function translate(s) {
 	var failure = /^Core installation failed for (\S+): (.*?)(?: \(exit status (\d+)\))?\.(?: Details: (.*))?$/.exec(s);
 	if (failure) {
 		var catalog = LANG === 'fa' ? FA : CATALOGS[LANG];

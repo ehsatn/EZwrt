@@ -1,0 +1,32 @@
+.mk .pv{display:grid;gap:16px;min-width:0}
+.mk .pv .mk-card{margin:0;padding:clamp(14px,2vw,26px);min-width:0}
+.mk .pv-bar,.mk .pv-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.mk .pv-bar{justify-content:space-between;margin-bottom:16px}
+.mk .pv h3,.mk .pv h2{margin:0}
+.mk .pv-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:16px 0;border-top:1px solid var(--line)}
+.pv-row>div:first-child{flex:1;min-width:min(170px,100%);overflow-wrap:anywhere}
+.mk .pv-row small{margin-top:5px;font-size:12px}
+.mk .pv-row b{font-size:15px}
+.mk .pv-row.selected{border-inline-start:3px solid var(--blue);padding-inline-start:10px}
+.mk .pv button,.mk .pv-dialog button{background:var(--soft);border:1px solid var(--line);border-radius:10px;min-height:38px;cursor:pointer;color:var(--text);padding:7px 13px;font:inherit;font-weight:500;margin:0}
+.mk .pv button:hover,.mk .pv-dialog button:hover{background:var(--tint);color:var(--zgz-accent)}
+.mk .pv button.main,.mk .pv-dialog button.main{background:var(--blue);color:#fff;border-color:transparent}
+.mk .pv button.danger,.mk .pv-dialog button.danger{color:#c93c48}
+.mk.mk-dark button.danger{color:#ff9797}
+.mk .pv-dialog{width:min(540px,90vw);max-width:92vw;max-height:88dvh;overflow:auto;background:var(--panel);color:var(--text);padding:22px}
+.mk .pv-dialog form,.mk .pv-form{display:grid;gap:15px;min-width:0}
+.mk .pv-dialog label,.mk .pv label{display:grid;gap:6px;min-width:0}
+.mk :is(.pv,.pv-dialog) :is(input,textarea,select){background:var(--soft);color:var(--text);padding:10px 12px;width:100%;margin:0;border:1px solid var(--line);border-radius:9px;font:inherit;min-width:0}
+.mk .pv input[type=search]{flex:1;min-width:145px}
+.mk .pv-bar select{width:auto;max-width:100%}
+.mk .pv-dialog textarea{min-height:130px;resize:vertical;overflow-wrap:anywhere}
+.mk .pv-dialog svg{max-width:100%;height:auto;margin:auto}
+.pv-dialog [role=alert]{color:#e0525d;overflow-wrap:anywhere}
+.pv-dialog [role=alert]:empty{display:none}
+.mk .pv a{color:var(--zgz-accent)}
+.mk .pv details{font-size:13px;color:var(--muted)}
+.mk .pv summary{cursor:pointer}
+.mk .pv p{font-size:13px;color:var(--muted)}
+.mk .pv output{overflow-wrap:anywhere}
+@media(max-width:600px){.mk .pv-actions{gap:6px}.mk .pv button{padding:7px 10px;font-size:13px}.mk .pv-row>.pv-actions{width:100%}}
+.mk .pv.compact .pv-row{padding-block:6px}

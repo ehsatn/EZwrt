@@ -347,6 +347,7 @@ stage_luci_assets() {
 		"$i/www/luci-static/resources/zirgozar/aetherscan.js"
 	install -m 0644 "$l/www/luci-static/resources/zirgozar/theme.css" \
 		"$i/www/luci-static/resources/zirgozar/theme.css"
+	install -m 0644 "$l/www/luci-static/resources/zirgozar/ezwrt.png" "$i/www/luci-static/resources/zirgozar/ezwrt.png"
 	# The logo drawn light, for the dark banner every page opens with.
 	install -m 0644 "$l/www/luci-static/resources/zirgozar/logo-light.png" \
 		"$i/www/luci-static/resources/zirgozar/logo-light.png"

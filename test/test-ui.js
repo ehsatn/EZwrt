@@ -141,16 +141,16 @@ assert.equal(render({ keylist: ['node-a'], default: ['node-a'] }, undefined)
 
 console.log('Config checkbox rendering passed: missing, empty, populated and default choices');
 
-// A missing or stale preference follows LuCI; explicit choices remain intact.
+// A missing or stale preference uses EZwrt light mode; explicit choices remain intact.
 const modeSource = source.match(/function themeMode\(\) \{[\s\S]*?\n\}/)[0];
-for (const [saved, expected] of [[null, 'auto'], ['auto', 'auto'], ['old', 'auto'], ['dark', 'dark'], ['light', 'light']]) {
+for (const [saved, expected] of [[null, 'light'], ['auto', 'auto'], ['old', 'light'], ['dark', 'dark'], ['light', 'light']]) {
 	const mode = new Function('localStorage', modeSource + '; return themeMode();');
 	assert.equal(mode({ getItem: () => saved }), expected);
 }
 assert.equal(new Function('localStorage', modeSource + '; return themeMode();')({
 	getItem: () => { throw new Error('Storage unavailable'); }
-}), 'auto');
-console.log('Theme preferences passed: follow by default, explicit modes and unavailable storage');
+}), 'light');
+console.log('Theme preferences passed: light by default, explicit modes and unavailable storage');
 const followSource = source.match(/function followTheme\(root\) \{[\s\S]*?\n\}/)[0];
 function themedElement() {
 	const classes = new Set(), properties = new Map();

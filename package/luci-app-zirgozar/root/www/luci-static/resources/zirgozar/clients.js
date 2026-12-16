@@ -11,7 +11,8 @@ var sections = [
 	[ 'dashboard', 'Devices' ],
 	[ 'wifi', 'WiFi Access' ],
 	[ 'firewall', 'Firewall Policies' ],
-	[ 'bandwidth', 'Bandwidth Monitor' ]
+	[ 'bandwidth', 'Bandwidth Monitor' ],
+	[ 'diagnostics', 'Diagnostics' ]
 ];
 
 function url(section) {

@@ -25,8 +25,48 @@ var callSetFirewallRule = rpc.declare({
 var callGetFirewallRules = rpc.declare({
 	object: 'luci.zirgozar_clients',
 	method: 'getFirewallRules',
-	expect: { rules: [] }
+	expect: { '': {} }
 });
+
+var callSchedule = rpc.declare({
+	object: 'luci.zirgozar_clients', method: 'setSchedule', params: ['mac','action','start','end']
+});
+
+function schedulePanel(mac, schedule) {
+	var offset = new Date().getTimezoneOffset();
+	function shift(time, minutes) {
+		var parts = time.split(':');
+		var value = (Number(parts[0])*60 + Number(parts[1]) + minutes + 1440) % 1440;
+		return String(Math.floor(value/60)).padStart(2,'0') + ':' + String(value%60).padStart(2,'0');
+	}
+	var start = E('input', {type:'time', value:schedule ? shift(schedule.start,-offset) : '22:00'});
+	var end = E('input', {type:'time', value:schedule ? shift(schedule.end,-offset) : '07:00'});
+	var error = E('div', {role:'alert'});
+	function save(action) {
+		if (action === 'set' && (!start.value || !end.value || start.value === end.value)) {
+			error.textContent = _('Invalid time range.');
+			return;
+		}
+		apply.disabled = remove.disabled = true;
+		callSchedule(mac, action, action === 'set' ? shift(start.value,offset) : '',
+			action === 'set' ? shift(end.value,offset) : '').then(clientUI.checkResult).then(function() {
+			window.location.reload();
+		}).catch(function(e) {
+			apply.disabled = remove.disabled = false;
+			clientUI.showError(e);
+		});
+	}
+	var apply = E('button', {type:'button', 'class':'mk-btn primary', click:function(){ save('set'); }}, _('Save schedule'));
+	var remove = E('button', {type:'button', 'class':'mk-btn', click:function(){ save('delete'); }}, _('Remove schedule'));
+	return E('section', {'class':'cbi-section'}, [
+		E('h3', {'class':'zgz-client-section-title'}, _('Daily internet pause')),
+		E('p', {}, _('Uses your current time zone offset. Overnight periods are supported.')),
+		E('div', {'class':'mk-row ez-schedule'}, [
+			E('label', {}, [_('Pause at'), start]), E('label', {}, [_('Resume at'), end]),
+			apply, schedule ? remove : ''
+		]), error
+	]);
+}
 
 var callGetStatus = rpc.declare({
 	object: 'luci.zirgozar_clients',
@@ -153,7 +193,8 @@ return clientUI.view('details', {
 		}
 
 		var client = data[0] || {};
-		var fwRules = data[1] || [];
+		var fwRules = data[1].rules || [];
+		var schedule = (data[1].schedules || []).find(function(s) { return s.mac === mac; });
 		var sysStatus = data[2] || {};
 		var speedLimits = data[3] || [];
 
@@ -357,6 +398,8 @@ return clientUI.view('details', {
 				E('h3', { 'class': 'zgz-client-section-title' }, _('Device Information')),
 				infoTable
 			]),
+
+			schedulePanel(mac, schedule),
 
 			E('section', { 'class': 'cbi-section' }, [
 				E('h3', { 'class': 'zgz-client-section-title' }, _('Bandwidth Speed Limiter')),

@@ -583,7 +583,7 @@ function render(d, early) {
 			return act('app', 'app_update');
 		}, d, pct);
 		if (!appUpdate) update.disabled = true;
-		abox.appendChild(row('Zirgozar', value, [
+		abox.appendChild(row('EasyWRT', value, [
 			checkBtn('soft-blue', 'app', appBusy, null, d),
 			update
 		], 'app'));

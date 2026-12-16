@@ -58,7 +58,7 @@ fetch_asset() {
     asset_name=$2
     asset_url=$(jsonfilter -i "$work/release.json" -e "@.assets[@.name=\"$asset_name\"].url")
     [ -n "$asset_url" ] || die "Asset $asset_name was not found in release $tag."
-    case "$asset_url" in https://api.github.com/repos/dreamboxone/zirgozar/releases/assets/[0-9]*) ;; *) die 'Invalid asset URL.' ;; esac
+    case "$asset_url" in https://api.github.com/repos/ehsatn/EZwrt/releases/assets/[0-9]*) ;; *) die 'Invalid asset URL.' ;; esac
     wget -4 -T 90 --header='Accept: application/octet-stream' -O "$1" "$asset_url"
 }
 
@@ -86,7 +86,7 @@ work=$(mktemp -d /tmp/zirgozar-install.XXXXXX)
 ZGZ_FEED_STATE="$work/mirror"
 trap 'rm -f "$work"/*; rmdir "$work"' EXIT
 trap 'exit 1' HUP INT TERM
-fetch "$work/release.json" https://api.github.com/repos/dreamboxone/zirgozar/releases/latest
+fetch "$work/release.json" https://api.github.com/repos/ehsatn/EZwrt/releases/latest
 tag=$(jsonfilter -i "$work/release.json" -e '@.tag_name')
 case "$tag" in v[0-9]*) ;; *) die 'Cannot determine the latest release.' ;; esac
 version=${tag#v}

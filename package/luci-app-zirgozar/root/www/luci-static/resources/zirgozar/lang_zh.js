@@ -5,6 +5,20 @@
 'require baseclass';
 
 return baseclass.extend({ strings: {
+	"Diagnostics": "诊断",
+	"Daily internet pause": "每日暂停上网",
+	"Pause at": "暂停时间",
+	"Resume at": "恢复时间",
+	"Save schedule": "保存计划",
+	"Remove schedule": "删除计划",
+	"Uses your current time zone offset. Overnight periods are supported.": "按当前时区偏移量计算，支持跨午夜。",
+	"Invalid time range.": "时间范围无效。",
+	"Router dashboard": "路由器概览",
+	"Daily traffic": "每日流量",
+	"No traffic history yet": "暂无流量记录",
+	"Connected devices": "已连接设备",
+	"View devices": "查看设备",
+	"Export CSV": "导出 CSV",
 	"Strict policy does not allow compatibility approvals.": "严格策略不允许批准兼容配置。",
 	"Strict policy does not allow compatibility approvals. Change the cryptography policy in Basic Settings to use this configuration.": "严格策略不允许批准兼容配置。若要使用此配置，请在基本设置中更改加密策略。",
 	"Cryptography policy": "加密策略",

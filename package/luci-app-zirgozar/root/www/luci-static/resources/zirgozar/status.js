@@ -124,7 +124,14 @@ function usageTotals(data, period) {
 function renderUsage() {
 	var totals = usageEnabled ? usageTotals(usageData, usagePeriod) : null;
 	var card = byId('pwp-usage-card');
-	if (card) card.setAttribute('data-enabled', String(usageEnabled));
+	if (card) {
+		card.setAttribute('data-enabled', String(usageEnabled));
+		var down = Math.max(0, Number(totals && totals.down) || 0);
+		var up = Math.max(0, Number(totals && totals.up) || 0);
+		var share = down + up ? (100 * down / (down + up)).toFixed(3) : 0;
+		card.setAttribute('data-empty', String(!down && !up));
+		card.setAttribute('style', '--download-share:' + share + '%');
+	}
 	['up', 'down', 'total'].forEach(function(key) {
 		var value = totals ? (key === 'total' ? (Number(totals.up) || 0) + (Number(totals.down) || 0) : Number(totals[key]) || 0) : null;
 		setNode('pwp-usage-' + key, !usageEnabled ? _('Disabled') : value == null ? '—' : (Math.max(0, value) / 1000000000).toFixed(2));
@@ -151,22 +158,30 @@ function usageCard() {
 	var fa = i18n.get() === 'fa';
 	return E('section', { 'id': 'pwp-usage-card', 'class': 'mk-card pwp-usage-card pwp-shortcut-card', 'aria-label': _('Usage (GB)') }, [
 		shortcut('other', _('Traffic statistics'), 'cbi-zirgozar-config-stats_enabled'),
-		E('div', { 'class': 'pwp-usage-title' }, [E('span', { 'class': 'mk-metric-ico', 'style': '--accent:#3b82f6' }, pui.icon('chart')), E('span', {}, _('Usage (GB)'))]),
-		E('div', { 'class': 'pwp-usage-body' }, [
-			E('div', { 'id': 'pwp-usage-panel', 'role': 'tabpanel', 'aria-labelledby': 'pwp-period-' + usagePeriod, 'class': 'pwp-usage-values', 'aria-live': 'polite' }, ['up', 'down', 'total'].map(function(key) {
-				return E('div', { 'class': 'pwp-usage-value pwp-usage-' + key }, [ E('span', {}, _({ up: 'Upload', down: 'Download', total: 'Total' }[key])), E('strong', { 'id': 'pwp-usage-' + key, 'dir': 'ltr' }, '—') ]);
-			})),
-			E('div', { 'class': 'pwp-usage-periods', 'role': 'tablist', 'aria-orientation': 'vertical', 'aria-label': _('Period') }, ['today', 'week', 'month'].map(function(period, index) {
+		E('div', { 'class': 'pwp-usage-title' }, [E('span', { 'class': 'mk-metric-ico', 'style': '--accent:#3b82f6' }, E('span', { 'class':'ez-usage-mark', 'aria-hidden':'true' })), E('span', {}, _('Usage (GB)'))]),
+			E('div', { 'class': 'ez-periods', 'role': 'tablist', 'aria-orientation': 'horizontal', 'aria-label': _('Period') }, ['today', 'week', 'month'].map(function(period, index) {
 				return E('button', { 'id': 'pwp-period-' + period, 'type': 'button', 'role': 'tab', 'aria-controls': 'pwp-usage-panel', 'aria-selected': String(period === usagePeriod), 'tabindex': period === usagePeriod ? '0' : '-1', 'title': _(['Today', 'Last 7 days', 'Last 30 days'][index]), 'click': function() { chooseUsagePeriod(period); }, 'keydown': function(event) {
 					var periods = ['today', 'week', 'month'], next;
-					if (event.key === 'ArrowDown') next = (index + 1) % 3;
-					else if (event.key === 'ArrowUp') next = (index + 2) % 3;
+					if (event.key === (fa ? 'ArrowLeft' : 'ArrowRight')) next = (index + 1) % 3;
+					else if (event.key === (fa ? 'ArrowRight' : 'ArrowLeft')) next = (index + 2) % 3;
 					else if (event.key === 'Home') next = 0;
 					else if (event.key === 'End') next = 2;
 					else return;
 					event.preventDefault(); chooseUsagePeriod(periods[next]);
 					var target = byId('pwp-period-' + usagePeriod); if (target) target.focus();
-				} }, (fa ? ['۱ر', '۷ر', '۳۰ر'] : [_('1d'), _('1w'), _('1m')])[index]);
+				} }, (fa ? ['امروز', '۷ روز', '۳۰ روز'] : [_('1d'), _('1w'), _('1m')])[index]);
+			})),
+		E('div', { 'id':'pwp-usage-panel', 'class':'ez-consumption', 'role':'tabpanel', 'aria-labelledby':'pwp-period-' + usagePeriod, 'aria-live':'polite' }, [
+			E('div', { 'class':'ez-ring' }, [
+				E('span', {}, _('Total')),
+				E('strong', { 'id':'pwp-usage-total', 'dir':'ltr' }, '—'),
+				E('span', {}, 'GB')
+			]),
+			E('div', { 'class':'ez-breakdown' }, ['down','up'].map(function(key) {
+				return E('div', { 'class':'ez-' + key }, [
+					E('span', {}, key === 'down' ? _('Download') : _('Upload')),
+					E('strong', { 'id':'pwp-usage-' + key, 'dir':'ltr' }, '—')
+				]);
 			}))
 		])
 	]);
@@ -174,7 +189,7 @@ function usageCard() {
 
 function socialCheck(id, name, mark, colour, url, icon) {
 	return E('button', { 'type': 'button', 'id': id, 'class': 'pwp-social-check', 'style': '--site-colour:' + colour, 'click': function() { return check(id, url); } }, [
-		E('span', { 'class': 'pwp-social-icon' }, icon ? E('img', { 'src': '/luci-static/resources/zirgozar/' + icon, 'alt': '', 'aria-hidden': 'true' }) : brand(mark)), E('span', { 'class': 'pwp-social-name' }, name), E('span', { 'class': 'pwp-check-value', 'id': id + '-v' }, i18n.get() === 'fa' ? _('Connection check') : _('Check'))
+		E('span', { 'class': 'pwp-social-icon' }, icon ? E('img', { 'src': '/luci-static/resources/zirgozar/' + icon, 'alt': '', 'aria-hidden': 'true' }) : mark ? brand(mark) : pui.icon('globe')), E('span', { 'class': 'pwp-social-name' }, name), E('span', { 'class': 'pwp-check-value', 'id': id + '-v' }, i18n.get() === 'fa' ? _('Connection check') : _('Check'))
 	]);
 }
 
@@ -458,6 +473,8 @@ function renderState(st) {
 	if (st && st.stats_enabled != null) {
 		usageEnabled = st.stats_enabled !== false;
 		renderUsage();
+		var chart = byId('ez-history');
+		if (chart) chart.refreshChart();
 	}
 	window.requestAnimationFrame(updateTickers);
 	st = st || {};
@@ -577,8 +594,122 @@ function updateTickers() {
 	});
 }
 
+var callClients = rpc.declare({ object: 'luci.zirgozar_clients', method: 'getClients', expect: { clients: [] } });
+
+function devicesCard() {
+	var list = E('div', { 'class':'ez-devices' }, '…');
+	var count = E('span', { 'class':'ez-count' }, '—');
+	var card = pui.card(_('Connected devices'), 'users', null, E('div', {}, [list,
+		E('a', { 'class':'mk-link', 'href':L.url('admin','services','zirgozar','users') }, [_('View devices'), pui.icon('openCorner')])
+	]));
+	card.classList.add('ez-clients');
+	card.querySelector('h3').appendChild(count);
+	function refresh() {
+		return callClients().then(function(clients) {
+			var active = clients.filter(function(c) { return c.connected !== false; });
+			count.textContent = String(active.length);
+			list.replaceChildren();
+			active.slice(0, 3).forEach(function(c) {
+				var label = c.hostname || c.ip || c.mac || '—';
+				var attrs = c.mac ? {href:L.url('admin','services','zirgozar','users','details') + '?mac=' + encodeURIComponent(c.mac)} : {};
+				list.appendChild(E(c.mac ? 'a' : 'div', attrs, [
+					pui.icon(c.wireless ? 'rss' : 'link'),
+					E('span', {}, [E('bdi', {dir:'auto'}, label), E('small', {dir:'ltr'}, c.ip || c.ip6 || '—')]),
+					E('span', {'class':'ez-online','aria-hidden':'true'})
+				]));
+			});
+		}).catch(function() { list.textContent = count.textContent = '—'; });
+	}
+	refresh();
+	poll.add(refresh, 30);
+	return card;
+}
+
+function trafficPlot(rows, peak) {
+	var ns = 'http://www.w3.org/2000/svg';
+	function svg(tag, attrs) {
+		var node = document.createElementNS(ns, tag);
+		Object.keys(attrs).forEach(function(k) { node.setAttribute(k, attrs[k]); });
+		return node;
+	}
+	var plot = svg('svg', {viewBox:'0 0 400 120', preserveAspectRatio:'none', 'aria-hidden':'true'});
+	['down','up'].forEach(function(key) {
+		var path = '';
+		rows.forEach(function(day, i) {
+			var x = 400*(i+.5)/rows.length, y = 116-106*day[key]/peak;
+			var mid = 400*i/rows.length;
+			path += i ? ' C'+mid+' '+(116-106*rows[i-1][key]/peak)+' '+mid+' '+y+' '+x+' '+y : 'M0 '+y+' H'+x;
+		});
+		path += ' H400';
+		var color = 'var(--ez-'+key+')';
+		plot.appendChild(svg('path', {d:path+' V120 H0 Z', fill:color, opacity:'.10'}));
+		plot.appendChild(svg('path', {d:path, fill:'none', stroke:color, 'stroke-width':'2.6','vector-effect':'non-scaling-stroke'}));
+	});
+	return plot;
+}
+
+function trafficHistory() {
+	var chart = E('div', { 'class':'ez-chart', 'dir':'ltr' });
+	var details = E('div', { 'class':'ez-details' });
+	var range = E('select', { 'aria-label':_('Period'), 'change':draw }, [
+		E('option', {value:'7'}, _('Last 7 days')), E('option', {value:'30'}, _('Last 30 days'))
+	]);
+	var download = E('button', { 'type':'button', 'class':'mk-btn', 'click':function() {
+		var csv = ['date,download_bytes,upload_bytes'].concat(rows.map(function(d) {
+			return [d.d, Number(d.down), Number(d.up)].join(',');
+		}));
+		var url = URL.createObjectURL(new Blob([csv.join('\r\n')], {type:'text/csv'}));
+		E('a', {href:url, download:'ezwrt-traffic.csv'}).click();
+		window.setTimeout(function() { URL.revokeObjectURL(url); }, 1000);
+	} }, _('Export CSV'));
+	var rows = [], last = '';
+	function draw() {
+		var data = usageEnabled && usageData && usageData.days;
+		rows = (Array.isArray(data) ? data : []).filter(function(d) {
+			return d && /^\d{4}-\d{2}-\d{2}$/.test(d.d) && Number(d.up)>=0 && Number(d.down)>=0;
+		}).sort(function(a,b) { return a.d.localeCompare(b.d); });
+		var cutoff = rows.length && Date.parse(rows[rows.length-1].d) - (Number(range.value)-1)*86400000;
+		rows = rows.filter(function(d) { return Date.parse(d.d) >= cutoff; });
+		var key = JSON.stringify(rows);
+		if (last === key) return;
+		last = key;
+		download.disabled = !rows.length;
+		chart.replaceChildren();
+		details.textContent = _('No traffic history yet');
+		if (!rows.length) return;
+		var peak = Math.max.apply(null, [1].concat(rows.map(function(d) { return Math.max(+d.down,+d.up); })));
+		chart.appendChild(trafficPlot(rows, peak));
+		var selected;
+		rows.forEach(function(d,i) {
+			var label = d.d + ' · ' + _('Download') + ' ' + pui.bytes(d.down) + ' · ' + _('Upload') + ' ' + pui.bytes(d.up);
+			function show() {
+				if (selected) selected.classList.remove('ez-current');
+				selected = button;
+				button.classList.add('ez-current');
+				details.replaceChildren(E('bdi', {dir:'ltr'},d.d), E('span', {'class':'ez-down'},[_('Download')+' ',E('bdi',{},pui.bytes(d.down))]),
+					E('span', {'class':'ez-up'},[_('Upload')+' ',E('bdi',{},pui.bytes(d.up))]));
+			}
+			var button = E('button', {'type':'button', 'aria-label':label, 'focus':show, 'mouseenter':show, 'click':show,
+				'style':'--point:'+((116-106*d.down/peak)/1.2)+'%'}, [
+				E('small', {}, rows.length<=9 || i%5===0 ? d.d.slice(-2) : '')
+			]);
+			chart.appendChild(button);
+			if (i===rows.length-1) show();
+		});
+	}
+	var card = pui.card(_('Daily traffic'), 'pulse', null, E('div', {}, [chart, details]));
+	card.classList.add('ez-history');
+	card.querySelector('h3').append(range, download);
+	card.id = 'ez-history';
+	card.refreshChart = draw;
+	draw();
+	return card;
+}
+
 function renderTraffic(t) {
 	usageData = t || {};
+	var history = byId('ez-history');
+	if (history) history.refreshChart();
 	renderUsage();
 }
 
@@ -649,18 +780,18 @@ return baseclass.extend({
 			uci.get('zirgozar', 'config', 'connection_check_custom_title'), uci.get('zirgozar', 'config', 'connection_check_custom_url'));
 		var checkSettings = L.url('admin/services/zirgozar/appearance') + '#zgz-connection-check-settings';
 		var tiles = E('div', { 'class': 'mk-grid mk-metrics pwp-status-row', 'style': 'margin-bottom:18px' }, [
-			coreCard(),
+
 			E('section', { 'class': 'mk-card pwp-social-card', 'aria-label': _('Connection check') }, [
 				E('div', { 'class': 'pwp-usage-title' }, [E('span', { 'class': 'mk-metric-ico', 'style': '--accent:#3b82f6' }, pui.icon('globe')), E('span', {}, _('Connection check'))]),
 				shortcut('appearance', _('Connection check settings'), 'zgz-connection-check-settings'),
 			].concat(selectedChecks.length ? selectedChecks.map(function(site) {
 				var custom = site.id === 'custom';
-				var icon = custom ? 'logo.png' :
+				var icon = custom ? null :
 					'site-icons/' + (site.icon || site.id + (site.id === 'arvancloud' ? '.svg' : '.ico'));
 				return socialCheck('pwp-chk-' + site.id, custom ? site.name : _(site.name), site.mark, site.colour, site.url,
 					site.mark ? null : icon);
 			}) : [E('a', { 'href': checkSettings }, _('Select test sites in Apearance.'))])),
-			usageCard()
+			usageCard(), trafficHistory(), devicesCard(), coreCard()
 		]);
 
 		var status = pui.card(_('Status'), 'pulse', '#10b981', E('div', {}, [
@@ -693,11 +824,14 @@ return baseclass.extend({
 				]),
 				E('div', { 'id': 'pwp-pct', 'style': 'margin-top:5px;font-size:12px;color:var(--muted)' }, '')
 			]),
-			line(_('Node name'), 'pwp-node', shortcut('settings', _('Choose node'), 'cbi-zirgozar-config-node', true)),
-			protoLine(),
+			E('div', {'class':'ez-endpoint'}, [
+				line(_('Node name'), 'pwp-node', shortcut('settings', _('Choose node'), 'cbi-zirgozar-config-node', true)),
+				E('div', {'class':'ez-transport'}, [protoLine(), line(_('Latency'), 'pwp-latency')])
+			]),
 			E('div', { 'id': 'pwp-balancing-members', 'style': 'display:none;font-size:12px;margin:8px 0' }, ''),
 			line(_('Server'), 'pwp-host'),
 			line(_('Internet'), 'pwp-isp', ispToggle()),
+			E('small', {id:'pwp-route'}),
 			E('div', { 'class': 'mk-row', 'style': 'margin-top:14px' }, [
 				E('button', {
 					'id': 'pwp-reselect',
@@ -706,7 +840,7 @@ return baseclass.extend({
 					'click': ui.createHandlerFn(null, function() {
 						return callAction('reselect', '').then(refreshState);
 					})
-				}, [ pui.icon('rocket'), E('span', {}, _('Choose fastest')) ])
+				}, [ pui.icon('pulse'), E('span', {}, _('Choose fastest')) ])
 			])
 		]));
 
@@ -718,10 +852,10 @@ return baseclass.extend({
 		serverAddress.setAttribute('dir', 'ltr');
 		serverAddress.setAttribute('tabindex', '0');
 		var artwork = E('div', { 'class': 'zgz-connection-art', 'aria-hidden': 'true' }, [
-			E('div', { 'class': 'zgz-orbit zgz-orbit-one' }), E('div', { 'class': 'zgz-orbit zgz-orbit-two' }),
+
 			E('div', { 'id': 'pwp-country-orb', 'class': 'zgz-country-orb' }, [pui.icon('globe')])
 		]);
-		status.appendChild(artwork);
+		status.querySelector('.ez-endpoint').appendChild(artwork);
 		status.querySelector('.mk-card-title').appendChild(E('span', { 'id': 'pwp-state', 'style': 'font-size:13px;white-space:nowrap' }, '-'));
 		tiles.insertBefore(status, tiles.firstChild);
 

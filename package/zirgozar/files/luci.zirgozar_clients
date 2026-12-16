@@ -117,7 +117,7 @@ EOF
 	fi
 	lan="$(client_lan_elements)" || return 1
 	macs=; ips=
-	for kind in block limit; do
+	for kind in block limit schedule; do
 		for key in $(client_sections "$kind"); do
 			mac="$(client_mac "$(client_uci get "$CLIENT_CONFIG.$key.mac")")" || continue
 			macs="${macs:+$macs, }$mac"
@@ -166,6 +166,23 @@ client_with_fw4_lock() {
 	fi
 }
 
+# Store UTC clock times. Always validate saved values before emitting nft input.
+client_clock() {
+	case "$1" in
+		[01][0-9]:[0-5][0-9]|2[0-3]:[0-5][0-9]) return 0 ;;
+		*) return 1 ;;
+	esac
+}
+client_schedule_rules() {
+	local mac="$1" start="$2" end="$3"
+	client_clock "$start" && client_clock "$end" && [ "$start" != "$end" ] || return 1
+	if [ "$start" \< "$end" ]; then
+		printf 'ether saddr %s meta hour >= "%s" meta hour < "%s" counter drop\n' "$mac" "$start" "$end"
+	else
+		printf 'ether saddr %s meta hour >= "%s" counter drop\n' "$mac" "$start"
+		[ "$end" = 00:00 ] || printf 'ether saddr %s meta hour < "%s" counter drop\n' "$mac" "$end"
+	fi
+}
 client_nft_rules() {
 	local dir_list mac key addr upload download
 	dir_list="$(client_lan_elements)" || return 1
@@ -175,6 +192,11 @@ client_nft_rules() {
 	for key in $(client_sections block); do
 		mac="$(client_mac "$(client_uci get "$CLIENT_CONFIG.$key.mac")")" || continue
 		printf 'ether saddr %s counter drop\n' "$mac"
+	done
+	for key in $(client_sections schedule); do
+		mac="$(client_mac "$(client_uci get "$CLIENT_CONFIG.$key.mac")")" || continue
+		client_schedule_rules "$mac" "$(client_uci get "$CLIENT_CONFIG.$key.start")" \
+			"$(client_uci get "$CLIENT_CONFIG.$key.end")" || return 1
 	done
 	for key in $(client_sections limit); do
 		mac="$(client_mac "$(client_uci get "$CLIENT_CONFIG.$key.mac")")" || continue
@@ -195,7 +217,7 @@ client_nft_rules() {
 }
 client_apply_rules() {
 	local rules flow=
-	[ -n "$(client_sections block)$(client_sections limit)" ] ||
+	[ -n "$(client_sections block)$(client_sections limit)$(client_sections schedule)" ] ||
 		{ client_clear; return $?; }
 	rules="$(client_nft_rules)" || return 1
 	if command -v fw4 >/dev/null 2>&1 && [ "$(client_uci get 'firewall.@defaults[0].flow_offloading_hw')" != 1 ]; then
@@ -204,12 +226,12 @@ client_apply_rules() {
 	{
 		nft list table inet "$CLIENT_TABLE" >/dev/null 2>&1 && printf 'delete table inet %s\n' "$CLIENT_TABLE"
 		printf '%s\n%s\n' "$rules" "$flow"
-	} | nft -f -
+	} | TZ=UTC0 nft -f -
 }
 client_apply() {
 	if command -v fw4 >/dev/null 2>&1 &&
 	   [ "$(client_uci get 'firewall.@defaults[0].flow_offloading_hw')" != 1 ] &&
-	   [ -n "$(client_sections block)$(client_sections limit)" ]; then
+	   [ -n "$(client_sections block)$(client_sections limit)$(client_sections schedule)" ]; then
 		client_flow_include add || return 1
 	fi
 	client_apply_rules
@@ -253,7 +275,13 @@ client_check_offload() {
 		{ [ "$1" = limit ] && command -v fw4 >/dev/null 2>&1; }
 }
 client_edit_policy() {
-	local kind="$1" action="$2" mac key
+	local kind="$1" action="$2" mac key start end
+	if [ "$kind" = schedule ] && [ "$action" = set ]; then
+		start="$(client_arg start)"
+		end="$(client_arg end)"
+		client_clock "$start" && client_clock "$end" && [ "$start" != "$end" ] ||
+			{ client_error 'Invalid time range.'; return; }
+	fi
 	mac="$(client_mac "$(client_arg mac)")" || { client_error 'Invalid MAC address.'; return; }
 	client_start_write || { client_error 'Client settings are busy.'; return; }
 	if [ "$action" = set ] && [ "$(client_uci get 'firewall.@defaults[0].flow_offloading_hw')" = 1 ]; then
@@ -272,6 +300,10 @@ client_edit_policy() {
 	elif ! {
 		client_uci set "$CLIENT_CONFIG.$key=$kind" &&
 		client_uci set "$CLIENT_CONFIG.$key.mac=$mac" &&
+		{ [ "$kind" != schedule ] || {
+			client_uci set "$CLIENT_CONFIG.$key.start=$start" &&
+			client_uci set "$CLIENT_CONFIG.$key.end=$end"
+		}; } &&
 		{ [ "$kind" != limit ] || client_set_rates "$key" "$mac"; }
 	}; then
 		client_uci revert "$CLIENT_CONFIG"
@@ -362,10 +394,12 @@ if [ "$1" = "list" ]; then
 cat <<'EOF'
 {
 	"getStatus": {},
+	"speedTest": {},
 	"getClients": {},
 	"getClientDetail": { "mac": "" },
 	"getWifiInterfaces": {},
 	"setMacFilter": { "section": "", "mac": "", "action": "" },
+	"setSchedule": { "mac": "", "action": "", "start": "", "end": "" },
 	"setFirewallRule": { "mac": "", "action": "" },
 	"getFirewallRules": {},
 	"deleteFirewallRule": { "mac": "" },
@@ -391,8 +425,30 @@ if [ "$1" = "call" ]; then
 			if [ "$MEM_TOTAL" -gt 0 ] && [ "$MEM_TOTAL" -lt 128 ]; then
 				LOW_RES="true"
 			fi
-			printf "{\"version\":\"0.1.0\",\"mem_total_mb\":%s,\"mem_free_mb\":%s,\"low_resource\":%s}\n" \
-				"$MEM_TOTAL" "${MEM_FREE:-0}" "$LOW_RES"
+			client_json
+			json_add_string version 0.1.0
+			json_add_int mem_total_mb "${MEM_TOTAL:-0}"
+			json_add_int mem_free_mb "${MEM_FREE:-0}"
+			if [ "$LOW_RES" = true ]; then json_add_boolean low_resource 1; else json_add_boolean low_resource 0; fi
+			json_add_string load1 "$(awk '{print $1}' /proc/loadavg)"
+			for zone in /sys/class/thermal/thermal_zone*; do
+				[ -r "$zone/temp" ] || continue
+				temp="$(awk '$1 ~ /^-?[0-9]+$/ {printf "%.1f", $1/1000}' "$zone/temp")"
+				[ -n "$temp" ] || continue
+				json_add_string temperature "$temp"
+				json_add_string sensor "$(cat "$zone/type" 2>/dev/null)"
+				break
+			done
+			json_dump
+			;;
+		speedTest)
+			# One bounded measurement per router, initiated by an administrator.
+			lock=/tmp/easywrt-speed.lock
+			mkdir "$lock" 2>/dev/null || { client_error 'Busy'; exit 0; }
+			trap 'rmdir "$lock"' EXIT
+			result="$(curl -q -fsS --proto '=https' --connect-timeout 4 --max-time 12 --max-filesize 2000000 \
+				-o /dev/null -w '%{size_download} %{speed_download}' 'https://speed.cloudflare.com/__down?bytes=2000000' 2>/dev/null)" || result=''
+			awk -v r="$result" 'BEGIN {split(r,a," "); if(a[1]==2000000 && a[2]>0) printf "{\"mbps\":%.2f}\n",a[2]*8/1000000; else print "{}"}'
 			;;
 
 		getClients)
@@ -691,6 +747,13 @@ if [ "$1" = "call" ]; then
 			json_dump
 			;;
 		setMacFilter) client_wifi_edit ;;
+		setSchedule)
+			case "$(client_arg action)" in
+				set) client_edit_policy schedule set ;;
+				delete) client_edit_policy schedule delete ;;
+				*) client_error 'Invalid firewall action.' ;;
+			esac
+			;;
 		setFirewallRule)
 			case "$(client_arg action)" in
 				block) client_edit_policy block set ;;
@@ -706,6 +769,15 @@ if [ "$1" = "call" ]; then
 				json_add_string section "$sec"
 				json_add_string src_mac "$(client_uci get "$CLIENT_CONFIG.$sec.mac")"
 				json_add_string target REJECT
+				json_close_object
+			done
+			json_close_array
+			json_add_array schedules
+			for sec in $(client_sections schedule); do
+				json_add_object
+				json_add_string mac "$(client_uci get "$CLIENT_CONFIG.$sec.mac")"
+				json_add_string start "$(client_uci get "$CLIENT_CONFIG.$sec.start")"
+				json_add_string end "$(client_uci get "$CLIENT_CONFIG.$sec.end")"
 				json_close_object
 			done
 			json_close_array
