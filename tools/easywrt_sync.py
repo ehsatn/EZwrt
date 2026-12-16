@@ -97,6 +97,26 @@ def package(data, overlay, version):
         require(b==updated.get(n,raw),'Failed package verification '+n)
     return result
 
+def integrate(git, repo, source, tag):
+    message='Sync Zirgozar '+tag+' [skip ci]'
+    try:
+        git('merge','--no-ff','--no-edit','-m',message,source)
+    except RuntimeError:
+        # A reviewed test refactor switched from extracted functions to sharedHelpers.
+        # Resolve only the exact two reviewed blobs. Never discard unknown changes.
+        path='test/test-ui.js'
+        if (git('diff','--name-only','--diff-filter=U')!=path or
+                git('rev-parse',':2:'+path)!='0ff25e7a0e196cdf3efb231af17bedeea684b8b9' or
+                git('rev-parse',':3:'+path)!='0083f2e7b2896d4d166e7a8592e0a77084578bbe'):
+            raise
+        test=git('show',':3:'+path,binary=True).decode()
+        test=test.replace("null, 'auto'", "null, 'light'").replace("'old', 'auto'", "'old', 'light'")
+        test=test.replace("}).themeMode(), 'auto'", "}).themeMode(), 'light'")
+        test=test.replace("preference follows LuCI", "preference uses EasyWRT light mode").replace("follow by default","light by default")
+        (repo/path).write_bytes(test.encode())
+        git('add','--',path)
+        git('commit','-qm',message)
+
 def sync(publish):
     release=api(UP+'/releases/latest')
     tag=release['tag_name']
@@ -126,7 +146,7 @@ def sync(publish):
         git('merge-base','--is-ancestor',BASE,source)
         common=git('merge-base',before,source)
         require(not git('diff','--name-only',common,source,'--','tools/easywrt_sync.py','tools/preview'),'Upstream touches local automation')
-        git('merge','--no-ff','--no-edit','-m','Sync Zirgozar '+tag+' [skip ci]',source)
+        integrate(git, repo, source, tag)
         for name in git('diff','--name-only',before,'HEAD','--',*GUARD).splitlines():
             # The upstream UI build number is expected to change on every release.
             def normalized(ref):
@@ -177,7 +197,7 @@ def sync(publish):
         require(api(OWN+'/actions/permissions')['enabled'] is False,'Disable Actions on the fork before publishing')
         require(run('git','ls-remote','--heads',DEST,'master').split()[0]==before,'Destination moved')
         if head!=before:
-            git('push',DEST,'HEAD:refs/heads/master')
+            git('-c','credential.helper=','-c','credential.helper=!gh auth git-credential','push',DEST,'HEAD:refs/heads/master')
         notes=('EasyWRT for OpenWrt 24.10, '+ARCH+' only. Built from '+UP+' '+tag+' ('+source+
                ') with EasyWRT UI and device features. Includes upstream binaries. Tested offline. Back up before installing. No APK.')
         draft=next((x for x in existing if x['tag_name']==tag and x['draft']),None)
