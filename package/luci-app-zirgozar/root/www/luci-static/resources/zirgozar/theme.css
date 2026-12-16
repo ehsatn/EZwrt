@@ -346,6 +346,7 @@
 }
 #view > div.mk.mk-page-shell.mk-menu-horizontal,
 .mk.mk-page-shell.mk-menu-horizontal{display:block}
+.mk-menu-horizontal>.mk-page-main{--dashboard-width:100%}
 .mk-menu-horizontal .mk-sidebar{margin-block-end:12px}
 .mk.mk-menu-horizontal .mk-sidebar-panel{
 	position:relative;inset:auto;inline-size:100%;block-size:auto;max-block-size:none;flex-direction:row;gap:6px;
