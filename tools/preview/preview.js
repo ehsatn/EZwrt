@@ -27,7 +27,7 @@ const clients = ['Pixel 9','Living Room TV','PS5','MacBook Air','iPad','Office P
 const days = Array.from({length:30},(_,i)=>({d:new Date(Date.now()-(29-i)*86400000).toISOString().slice(0,10),
     up:Math.round((1+Math.cos(i)*0.6)*1e9), down:Math.round((5+Math.sin(i*2)*3+i%4)*1e9)}));
 const traffic = {days,today:days.at(-1),week:days.slice(-7).reduce((a,d)=>({up:a.up+d.up,down:a.down+d.down}),{up:0,down:0})};
-const responses = {state,traffic,getClients:clients,getSpeedLimits:[],getStatus:{mem_total_mb:484,mem_free_mb:296,temperature:'48.2',sensor:'SoC',load1:'0.24'},speedTest:{mbps:38.62},check:{ttfb_ms:82,http_code:200}};
+const responses = {state,traffic,getClients:clients,getSpeedLimits:[],getStatus:{mem_total_mb:484,mem_free_mb:296,temperature:'48.2',sensor:'SoC',load1:'0.24'},modemStatus:{SignalIcon:4,SignalIconNr:3,CurrentDownloadRate:3300000,CurrentUploadRate:50000,UnreadMessage:0,ConnectionStatus:'901'},speedTest:{mbps:38.62},check:{ttfb_ms:82,http_code:200}};
 const model=JSON.parse(sessionStorage.devices||'{"limits":{},"blocked":{},"wifi":{}}');
 function saved(){sessionStorage.devices=JSON.stringify(model);return {success:true}}
 const rpc = {declare:({method,expect})=>async (name,arg,start,end,up,unit)=>{
@@ -136,4 +136,3 @@ document.addEventListener('click',e=>{
     else if(a.pathname.endsWith('/details')) location.href='/?users&'+a.search.slice(1);
     else if(pages.includes(a.pathname.split('/').pop()))location.href='/?'+a.pathname.split('/').pop();
 },true);
-

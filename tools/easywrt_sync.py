@@ -133,7 +133,7 @@ def sync(publish):
                 blob=git('show',ref+':'+name,binary=True)
                 if name.endswith('/ui.js'):
                     blob=re.sub(rb"(?m)^var BUILD = '[0-9.]+-r[0-9]+';",b'',blob)
-                return blob
+                return re.sub(rb"(?m)^/\* Copyright [^\n]+\*/\n",b"",blob)
             require(normalized(before)==normalized('HEAD'),'Review changes to '+name)
         head=git('rev-parse','HEAD')
         changes=git('diff','--name-only',source,head,'--','package').splitlines()
@@ -146,6 +146,8 @@ def sync(publish):
         for path in GUARD:
             if path.startswith('package/'):
                 require(path in changes,'Missing customization '+path)
+        for name in ('ui','status','clients','i18n','lang_ru','lang_zh','../view/zirgozar/users/diagnostics','../view/zirgozar/users/details'):
+            run('node','--check',LUCi+R+'zirgozar/'+name+'.js',cwd=repo)
         for path in ('install.sh','package/zirgozar/files/zgz-cores'):
             require(OWN in (repo/path).read_text('utf8'),'Updater lost fork destination')
         for path in repo.glob(LUCi+'usr/share/**/*.json'):
@@ -155,7 +157,9 @@ def sync(publish):
         for path in [*FILES,'install.sh']:
             run(shell,'-n',path,cwd=repo)
         require(not git('diff','--name-only',before,head,'--','test/test-client-schedule.sh'),'Schedule test changed')
-        run(shell,'test/test-client-schedule.sh',cwd=repo)
+        # Run the installed, trusted policy fixture, never a downloaded shell test.
+        run(shell,Path(__file__).with_name('test-client-schedule.sh') if Path(__file__).with_name('test-client-schedule.sh').exists()
+            else Path(__file__).resolve().parents[1]/'test/test-client-schedule.sh',cwd=repo)
         out=ROOT/tag
         out.mkdir(exist_ok=True)
         assets={a['name']:a for a in release['assets']}
@@ -170,6 +174,7 @@ def sync(publish):
             (out/name).write_bytes(data)
         if not publish:
             return 'Verified '+str(out)
+        require(api(OWN+'/actions/permissions')['enabled'] is False,'Disable Actions on the fork before publishing')
         require(run('git','ls-remote','--heads',DEST,'master').split()[0]==before,'Destination moved')
         if head!=before:
             git('push',DEST,'HEAD:refs/heads/master')
@@ -200,4 +205,3 @@ if __name__=='__main__':
         with (ROOT/'sync.log').open('a',encoding='utf8') as log:
             print(datetime.now(timezone.utc),result,file=log)
         print(result)
-

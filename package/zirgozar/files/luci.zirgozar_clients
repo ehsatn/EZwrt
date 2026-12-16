@@ -395,6 +395,7 @@ cat <<'EOF'
 {
 	"getStatus": {},
 	"speedTest": {},
+	"modemStatus": {},
 	"getClients": {},
 	"getClientDetail": { "mac": "" },
 	"getWifiInterfaces": {},
@@ -439,6 +440,20 @@ if [ "$1" = "call" ]; then
 				json_add_string sensor "$(cat "$zone/type" 2>/dev/null)"
 				break
 			done
+			json_dump
+			;;
+		modemStatus)
+			# Public HiLink counters only. No user-supplied host, redirects or persistent cookies.
+			base=http://192.168.8.1
+			values="$(curl -q -fs --noproxy '*' -b /dev/null --max-filesize 131072 --connect-timeout 1 --max-time 2 \
+				-o /dev/null "$base/" "$base/api/monitoring/status" "$base/api/monitoring/traffic-statistics" "$base/api/monitoring/check-notifications" |
+				awk -F '[<>]' '$2 ~ /^(SignalIcon|SignalIconNr|CurrentDownloadRate|CurrentUploadRate|UnreadMessage|ConnectionStatus)$/ && $3 ~ /^[0-9]+$/ {print $2,$3}')"
+			client_json
+			while read -r field value; do
+				[ -n "$field" ] && json_add_string "$field" "$value"
+			done <<EOF
+$values
+EOF
 			json_dump
 			;;
 		speedTest)

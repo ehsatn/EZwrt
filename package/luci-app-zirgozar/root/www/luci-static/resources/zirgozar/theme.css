@@ -265,7 +265,6 @@
 .mk.mk-page-shell.mk-sidebar-pinned,
 .mk.mk-page-shell:has(.mk-sidebar-panel :focus-visible){--sidebar-column:var(--sidebar-expanded)}
 .mk-page-main{--dashboard-width:1240px;min-width:0}
-.mk-page-main:has(.pwp-status-row)>.mk-hero{max-width:var(--dashboard-width);margin-inline:auto}
 .mk-sidebar{position:sticky;top:12px;z-index:10;min-width:0}
 .mk-sidebar-panel{
 	position:relative;
@@ -1368,6 +1367,7 @@ body.pwp-follow #modal_overlay:where(body.pwp-active *)>.modal .cbi-button{backg
  box-shadow:var(--shadow);padding:14px 20px;margin-block:0 16px;gap:14px;
  align-items:center;flex-direction:row;flex-wrap:wrap
 }
+.mk-page-main:has(.pwp-status-row)>.mk-hero{max-width:var(--dashboard-width);margin-inline:auto}
 .mk .mk-hero .mk-brand{align-items:center;gap:18px}
 .mk .mk-hero .ez-heading{display:grid;gap:2px;border-inline-start:1px solid var(--line);padding-inline-start:18px;text-align:start;font-size:14px;line-height:1.55}
 .mk .mk-hero .mk-version{font-size:11px;font-weight:500;opacity:1;white-space:nowrap}
