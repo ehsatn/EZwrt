@@ -10,6 +10,9 @@ mkdir -p "$tmp/lib" "$tmp/run" "$tmp/leds"
 cat > "$tmp/lib/zgz-common.sh" <<'EOF'
 cfg() {
  case "$1" in
+ led_source) echo "${TEST_SOURCE:-$2}" ;;
+ led_connected) echo "${TEST_CONNECTED:-$2}" ;;
+ led_disconnected) echo "${TEST_DISCONNECTED:-$2}" ;;
  led_rules) echo "${TEST_RULES:-$2}" ;;
  *) echo "$2" ;;
  esac
@@ -82,6 +85,7 @@ cfg_bool() {
  esac
 }
 internet_online() { [ -f "$ZGZ_RUN/online" ]; }
+bounded() { shift; "$@"; }
 tunnel_running() { return 0; }
 exit_identity() { echo current-node; }
 sleep() {
@@ -106,6 +110,29 @@ touch "$ZGZ_RUN/outage-enabled"
 touch "$ZGZ_RUN/outage-enabled" "$ZGZ_RUN/online"
 (run)
 [ "$(cat "$ZGZ_RUN/observed")" = '42 42 42' ]
+TEST_CONNECTED=green
+TEST_DISCONNECTED=yellow
+touch "$ZGZ_RUN/outage-enabled"
+(run)
+[ "$(cat "$ZGZ_RUN/observed")" = '0 255 0' ]
+TEST_SOURCE=tunnel
+touch "$ZGZ_RUN/outage-enabled"
+(run)
+[ "$(cat "$ZGZ_RUN/observed")" = '255 255 0' ]
+echo ready > "$ZGZ_STATUS"
+TEST_CONNECTED=blue
+touch "$ZGZ_RUN/outage-enabled"
+(run)
+[ "$(cat "$ZGZ_RUN/observed")" = '0 0 255' ]
+touch "$ZGZ_RUN/outage-enabled" "$ZGZ_RUN/enabled"
+(run)
+[ "$(cat "$ZGZ_RUN/observed")" = '255 255 0' ]
+TEST_CONNECTED=off
+touch "$ZGZ_RUN/outage-enabled"
+(run)
+[ "$(cat "$ZGZ_RUN/observed")" = '0 0 0' ]
+[ "$(cat "$RED/brightness")" = 42 ]
+[ "$(indicator_mode bad original)" = original ]
 echo 1 > "$GREEN/max_brightness"
 if detect; then echo 'binary channels accepted'; exit 1; fi
 echo 'LED: capability detection, custom ranges, conflict fallback, steady/blinking colours and restoration passed'

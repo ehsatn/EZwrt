@@ -1022,6 +1022,54 @@ function preferences(children) {
 	return root;
 }
 
+var profileColors={blue:'#3687ff',green:'#12be7b',yellow:'#f7cb23',orange:'#ff8626',red:'#f44454',purple:'#a175ff'};
+function nodePreferences(section, form, modal) {
+	var fa=i18n.get()==='fa';
+	var rank=section.option(form.Value,'easy_priority',fa?'اولویت اتصال':'Connection priority',
+		fa?'در حالت خودکار، عدد کمتر زودتر امتحان می‌شود. از ۱ تا ۹۹۹ یا خالی برای انتخاب خودکار.':
+		'Auto mode tests lower numbers first. Use 1–999 or leave empty for automatic ranking.');
+	rank.datatype='range(1,999)';rank.rmempty=true;rank.modalonly=modal;
+	var color=section.option(form.ListValue,'easy_color',fa?'رنگ کانفیگ':'Profile color');
+	color.modalonly=modal;color.rmempty=true;
+	color.value('',_('Default'));
+	Object.keys(profileColors).forEach(function(k,i){
+		color.value(k,fa?['آبی','سبز','زرد','نارنجی','قرمز','بنفش'][i]:k);
+	});
+}
+function profileBadge(name,color,priority) {
+	var shade=Object.prototype.hasOwnProperty.call(profileColors,color)?profileColors[color]:'var(--zgz-accent)';
+	return E('span',{'class':'ew-profile'},[
+		E('span',{'aria-hidden':'true',style:'width:10px;height:10px;display:inline-block;border-radius:50%;background:'+shade}),
+		E('bdi',{},name), /^[1-9][0-9]{0,2}$/.test(priority)?E('small',{dir:'ltr'},'#'+priority):''
+	]);
+}
+
+function ledPalette(value, label, disabled, change) {
+	var fa=i18n.get()==='fa';
+	var choices=[
+		['green',_('Green'),'#12be7b'],['yellow',_('Yellow'),'#f7cb23'],['blue',_('Blue'),'#3277ff'],
+		['orange',_('Orange'),'#ff8626'],['red',_('Red'),'#f44454'],['white',_('White'),'#fff'],
+		['burgundy',fa?'زرشکی':'Burgundy','#922044'],['off',fa?'خاموش':'Off','#283548'],
+		['original',fa?'پیش‌فرض روتر':'Router default','transparent']
+	];
+	var box=E('div',{'class':'ew-led','role':'group','aria-label':label});
+	var output=E('span',{'aria-live':'polite'});
+	var buttons=E('div',{'class':'ew-shades'});
+	function select(key){
+		choices.forEach(function(c,i){
+			buttons.children[i].setAttribute('aria-pressed',String(key===c[0]));
+			if(key===c[0])output.textContent=c[1];
+		});
+	}
+	choices.forEach(function(c){
+		buttons.appendChild(E('button',{type:'button',disabled:disabled?'':null,title:c[1],
+			'aria-label':c[1],style:'--shade:'+c[2],click:function(){select(c[0]);change(c[0]);}},
+			c[0]==='original'?icon('refresh'):E('span',{'aria-hidden':'true'})));
+	});
+	box.appendChild(buttons);box.appendChild(output);select(value);
+	return box;
+}
+
 function layoutPicker() {
 	var box=E('div',{'class':'ew-layout'});
 	function sync(){
@@ -1305,5 +1353,5 @@ return baseclass.extend({
 	sortable: sortable,
 	getMenuLayout: function() { return menuLayout; },
 	setMenuLayout: setMenuLayout,
-	preferences: preferences, layoutPicker: layoutPicker, page: page
+	preferences: preferences, layoutPicker: layoutPicker, ledPalette: ledPalette, nodePreferences: nodePreferences, profileBadge: profileBadge, page: page
 });

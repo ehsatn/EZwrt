@@ -468,6 +468,30 @@ run_batch() {
 
 # ------------------------------------------------------------------ select
 
+# Join by protocol, host, port and payload, never the transient tag or display name.
+# Only tag and numerical priority are retained in the runtime table.
+easy_priorities() {
+	uci -q -X show zirgozar 2>/dev/null |
+		sed -n "s/^zirgozar\\.\\([A-Za-z0-9_]*\\)\\.easy_priority='\\([1-9][0-9]*\\)'$/\\1 \\2/p" |
+		while read -r section priority; do
+			[ "$priority" -le 999 ] || continue
+			[ "$(uci -q get "zirgozar.$section.enabled")" != 0 ] || continue
+			node_records "$section" 1 2>/dev/null | awk -v p="$priority" '{print p "\t" $0}'
+		done |
+		awk -F '\t' 'FILENAME=="-" {
+			k=$4 FS $5 FS $6 FS $7
+			if (!(k in pref) || $1+0 < pref[k]) pref[k]=$1+0
+			next
+		} { k=$3 FS $4 FS $5 FS $6; if(k in pref) print $1 "\t" pref[k] }' - "$ZGZ_CANDIDATES"
+}
+
+easy_order() {
+	[ -s "$ZGZ_RUN/ez-priorities" ] || return 0
+	awk -F '\t' -v col="$2" 'NR==FNR {p[$1]=$2; next}
+		{print (($col in p)?p[$col]:1000) "\t" FNR "\t" $0}' "$ZGZ_RUN/ez-priorities" "$1" |
+		sort -k1,1n -k2,2n | cut -f3- > "$1.priority" && mv "$1.priority" "$1"
+}
+
 cmd_select() {
 	[ -s "$ZGZ_CANDIDATES" ] || { warn "no candidates"; return 1; }
 	kill_stale_tester
@@ -493,6 +517,8 @@ cmd_select() {
 		cut -f2 "$ALIVE" > "$ZGZ_RUN/order.txt"
 	fi
 
+	easy_priorities > "$ZGZ_RUN/ez-priorities"
+	easy_order "$ZGZ_RUN/order.txt" 1
 	while [ "$_batch_no" -lt "$MAX_BATCHES" ]; do
 		_from=$((_batch_no * BATCH + 1))
 		_to=$(((_batch_no + 1) * BATCH))
@@ -552,6 +578,7 @@ cmd_select() {
 	: > "$ZGZ_RANKED"
 	if [ -n "$_ez_order" ]; then mv "$_ez_order" "$ZGZ_RUN/ez-order"
 	else sort -n "$RESULTS" >"$ZGZ_RUN/ez-order"; fi
+	easy_order "$ZGZ_RUN/ez-order" 2
 	cat "$ZGZ_RUN/ez-order" | while IFS="	" read -r ms tag; do
 		awk -F'\t' -v t="$tag" -v m="$ms" \
 			'$1 == t { printf "%d\t%s\t%s\t%s\t%s\t%s\n", m, $1, $2, $3, $4, $5; exit }' \

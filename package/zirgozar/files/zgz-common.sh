@@ -670,7 +670,13 @@ core_engine() {
 # a program of its own beside whichever engine the settings name. OpenVPN is
 # the other: the official client carries it, beside either engine, so that
 # every directive of a profile works - see ovpn_conf in zgz-parse.
+ovpn_landing() {
+	bridge_is_ovpn || return 1
+	sed -n 's/^{"type":"openvpn","easy_landing":"\([A-Za-z0-9_]*\)".*/\1/p' "$ZGZ_ETC/bridge.json" | head -1
+}
+
 wanted_engine() {
+	if [ -n "$(ovpn_landing)" ]; then echo xray; return 0; fi
 	if [ "$(bridge_type)" = xray-profile ]; then echo xray; return 0; fi
 	if sb15_required "$ZGZ_BEST"; then echo singbox; return 0; fi
 	if sb_tls_pin_required "$ZGZ_BEST"; then echo singbox; return 0; fi
@@ -1877,6 +1883,7 @@ forwarding_device() {
 		echo zgzwg
 	elif bridge_is_ovpn; then
 		ovpn_via >/dev/null && return 1
+		[ -z "$(ovpn_landing)" ] || return 1
 		echo "$ZGZ_OVPN_DEV"
 	else
 		ppp_dev "$(bridge_type)"
@@ -2877,6 +2884,12 @@ EOF
 			;;
 		2)
 			_nd_to="$(uci -q get "zirgozar.$1.to_node" 2>/dev/null)" || _nd_to=""
+			if [ "$(printf '%s\n' "$_nd_recs" | head -1 | cut -f3)" = openvpn ]; then
+				# Keep OpenVPN as the physical entry. Resolve VLESS at core startup.
+				case "$_nd_to" in ''|"$1"|*[!A-Za-z0-9_]*) return 1 ;; esac
+				printf '%s\n' "$_nd_recs" | sed "s/	{\"type\":\"openvpn\",/	{\"type\":\"openvpn\",\"easy_landing\":\"$_nd_to\",/"
+				return 0
+			fi
 			if [ -n "$_nd_to" ] && [ "$_nd_to" != "$1" ]; then
 				_nd_land="$(section_links "$_nd_to" | LC_ALL=C awk -v LIMIT=1 -f "$ZGZ_LIB/zgz-parse" 2>/dev/null | head -1 | warp_natives)"
 				_nd_first="$(printf '%s\n' "$_nd_recs" | head -1)"

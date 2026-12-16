@@ -114,6 +114,7 @@ apply_colour() {
 	rmax="$(cat "$RED/max_brightness")"; gmax="$(cat "$GREEN/max_brightness")"; bmax="$(cat "$BLUE/max_brightness")"
 	bv=0
 	case "$shade" in
+		off) rv=0; gv=0 ;;
 		red) rv="$rmax"; gv=0 ;;
 		orange) rv="$rmax"; gv=$((gmax / 4)) ;;
 		yellow) rv="$rmax"; gv="$gmax" ;;
@@ -179,10 +180,29 @@ internet_online() {
 	return "$online"
 }
 
+indicator_mode() {
+	case "$1" in
+		original) echo original ;;
+		green|yellow|orange|blue|red|white|burgundy|off) echo "$1:steady:0" ;;
+		*) echo "$2" ;;
+	esac
+}
+
+indicator_online() {
+	if [ "$SOURCE" = tunnel ]; then
+		[ "$(cat "$ZGZ_STATUS" 2>/dev/null)" = ready ] && tunnel_running
+	else
+		internet_online
+	fi
+}
+
 run() {
 	[ "$(cfg_bool led_outage_enabled 0)" = 1 ] || [ "$(cfg_bool led_enabled 0)" = 1 ] || { restore; return 0; }
 	detect || { restore; return 1; }
 	RULES="$(cfg led_rules none)"
+	SOURCE="$(cfg led_source internet)"
+	CONNECTED="$(indicator_mode "$(cfg led_connected original)" original)"
+	DISCONNECTED="$(indicator_mode "$(cfg led_disconnected burgundy)" burgundy:steady:0)"
 	# Orange and yellow need independently dimmable red and green channels.
 	[ "$(cat "$RED/max_brightness")" -gt 1 ] && [ "$(cat "$GREEN/max_brightness")" -gt 1 ] || return 1
 	trap 'exit 0' INT TERM
@@ -192,8 +212,8 @@ run() {
 		started="$(cut -d. -f1 /proc/uptime)"
 		outage="$(cfg_bool led_outage_enabled 0)"
 		ms=0
-		if [ "$outage" = 1 ] && ! internet_online; then
-			next='burgundy:steady:0'
+		if [ "$outage" = 1 ] && ! indicator_online; then
+			next="$DISCONNECTED"
 		elif [ "$(cfg_bool led_enabled 0)" = 1 ]; then
 			if [ "$(cat "$ZGZ_STATUS" 2>/dev/null)" = ready ] && tunnel_running; then
 				identity="$(exit_identity)" || identity=
@@ -206,7 +226,7 @@ run() {
 			fi
 			next="$(rule_for_ping "$ms")"
 		elif [ "$outage" = 1 ]; then
-			next=original
+			next="$CONNECTED"
 		else
 			break
 		fi

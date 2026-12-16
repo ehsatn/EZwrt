@@ -1043,6 +1043,7 @@ return view.extend({
 		o = s.option(form.Value, 'name', _('Node Remarks'));
 		o.placeholder = (f && f.name) || 'my server';
 
+		pui.nodePreferences(s, form, false);
 		o = s.option(form.Value, 'group', _('Group Name'));
 		o.placeholder = _('default');
 		var groups = {};
@@ -2284,7 +2285,7 @@ return view.extend({
 			.forEach(function(p) { o.depends({ 'chain_proxy': '1', '_proto': p }); });
 		others.forEach(function(n) { o.value(n['.name'], n.name || n['.name']); });
 		o = s.option(form.ListValue, 'to_node', _('Landing Node'),
-			_('Traffic goes through this node first and leaves from the one chosen here.'));
+			_('Traffic goes through this node first and leaves from the one chosen here.') + (i18n.get()==='fa'?' برای ورودی OpenVPN فقط خروجی VLESS ساده و فعال انتخاب کن.':' For OpenVPN select an enabled, unchained VLESS exit.'));
 		[ 'vless', 'vmess', 'trojan', 'shadowsocks', 'socks', 'http', 'hysteria2', 'tuic', 'warp', 'wireguard', 'openvpn' ]
 			.forEach(function(p) { o.depends({ 'chain_proxy': '2', '_proto': p }); });
 		others.forEach(function(n) { o.value(n['.name'], n.name || n['.name']); });

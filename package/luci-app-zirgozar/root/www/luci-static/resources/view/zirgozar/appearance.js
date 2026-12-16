@@ -300,9 +300,11 @@ return baseclass.extend({
 		s = m.section(form.NamedSection, 'config', 'zirgozar', ledTitle);
 		s.prefGroup = 'display';
 		s.anonymous = true;
-		var internetTitle = _('Router internet outage indicator');
+		var fa = i18n.get() === 'fa';
+		var internetTitle = fa ? 'نمایش وضعیت اتصال' : 'Connection indicator';
 		o = s.option(form.DummyValue, '_led_outage', internetTitle,
-			_('Checks the router’s internet link every 15 seconds. When access is lost, the light glows steady burgundy. After recovery it returns to its usual behavior.'));
+			fa ? 'هر ۱۵ ثانیه بررسی می‌شود. در حالت متصل، قوانین پینگ در صورت فعال بودن اولویت دارند.' :
+			'Checked every 15 seconds. When connected, enabled ping rules take priority.');
 		o.renderWidget = function(section) {
 			var enabled = led.outage_enabled === true;
 			var readonly = this.readonly != null ? this.readonly : this.map.readonly;
@@ -328,6 +330,27 @@ return baseclass.extend({
 			});
 			return toggle;
 		};
+		if (led.supported) {
+			o = s.option(form.ListValue, 'led_source', fa ? 'مبنای اتصال' : 'Connection source');
+			o.value('internet', fa ? 'اینترنت روتر' : 'Router internet');
+			o.value('tunnel', fa ? 'تونل فعال' : 'Active tunnel');
+			o.default = 'internet';
+			[['led_connected', fa ? 'متصل' : 'Connected', 'original'],
+			 ['led_disconnected', fa ? 'قطع' : 'Disconnected', 'burgundy']].forEach(function(entry) {
+				var opt = s.option(form.Value, entry[0], entry[1]);
+				opt.default = entry[2]; opt.rmempty = false;
+				opt.renderWidget = function(section, index, value) {
+					var ro = this.readonly != null ? this.readonly : this.map.readonly;
+					var control = new ui.Textfield(value || entry[2], {id:this.cbid(section), disabled:ro});
+					var widget = control.render(), input = widget.querySelector('input');
+					input.type = 'hidden';
+					return E('div', {}, [widget, pui.ledPalette(value || entry[2], entry[1], ro, function(color) {
+						control.setValue(color);
+						input.dispatchEvent(new Event('change', {bubbles:true}));
+					})]);
+				};
+			});
+		}
 		var pingLedTitle = _('Show router light based on ping');
 		o = s.option(form.Flag, 'led_enabled', pingLedTitle);
 		o.default = '0'; o.rmempty = false; o.readonly = !led.supported;

@@ -1,5 +1,5 @@
 // Standalone preview. No LuCI calls or subscription downloads on page load.
-const schemes=['vless','vmess','trojan','ss','ssr','hysteria','hysteria2','hy2','tuic','socks','socks5','http','https','wireguard','wg','anytls','ssh'];
+const schemes=['l2tp','pptp','openvpn','vless','vmess','trojan','ss','ssr','hysteria','hysteria2','hy2','tuic','socks','socks5','http','https','wireguard','wg','anytls','ssh'];
 const demo=(host,name,scheme='vless')=>scheme+'://00000000-0000-4000-8000-000000000001@'+host+'.example.org:443?security=tls#'+encodeURIComponent(name);
 const seed={nodes:[
  {id:1,name:'Frankfurt 03',uri:demo('fra','Frankfurt 03'),ms:64},
@@ -13,17 +13,26 @@ function save(msg){
  db.events.length=Math.min(100,db.events.length);
  sessionStorage.ezwrtPanel=JSON.stringify(db);
 }
+function proto(uri){
+ if(/^remote\s+/im.test(uri))return 'openvpn';
+ if(/^\[Interface\]/im.test(uri))return 'wireguard';
+ return uri.split(':')[0].toLowerCase();
+}
+function preferred(a,b){return (a.priority||1000)-(b.priority||1000)||(a.ms||Infinity)-(b.ms||Infinity)}
 export function sync(state){
  const node=db.nodes.find(n=>n.id===db.active);
- if(node) Object.assign(state,{server:node.name,protocol:node.uri.split(':')[0].toUpperCase(),host:host(node.uri),latency_ms:node.ms||0});
+ if(node) Object.assign(state,{server:node.name,protocol:proto(node.uri).toUpperCase()+(node.exit?' → VLESS':''),host:host(node.uri),latency_ms:node.ms||0});
  else Object.assign(state,{server:'',host:'',protocol:'',latency_ms:0});
  state.route_ir=db.options.direct!==false;
  state.stats_enabled=db.options.stats!==false;
  if(!node||db.options.enabled===false) Object.assign(state,{enabled:false,running:false,connected:false,status:'idle'});
 }
-function host(uri){try{return new URL(uri).hostname||'—'}catch{return '—'}}
+function host(uri){
+ const file=uri.match(/^(?:remote\s+|Endpoint\s*=\s*)([^\s:]+)/im);
+ if(file)return file[1];
+ try{return new URL(uri).hostname||'—'}catch{return '—'}}
 export function fastest(){
- const n=db.nodes.filter(x=>x.ms).sort((a,b)=>a.ms-b.ms)[0];
+ const n=db.nodes.filter(x=>x.ms).sort(preferred)[0];
  if(n){db.active=n.id;save('انتخاب سریع‌ترین کانفیگ');location.reload()}
 }
 export function panel(page,E,ui,links,qr,notice){
@@ -59,6 +68,10 @@ export function panel(page,E,ui,links,qr,notice){
  function remove(title,fn){modal('تایید حذف',[text(title)],()=>{fn();commit('حذف شد')},'حذف')}
  function read(raw,sub){
   let data=raw.trim();
+  if(/^(?:remote\s+|\[Interface\])/im.test(data)){
+   if(host(data)==='—')throw Error('آدرس سرور در فایل پیدا نشد');
+   return [{id:cryptoId(),uri:data,sub,name:host(data)}];
+  }
   if(!data.includes('://')){
    try{data=new TextDecoder().decode(Uint8Array.from(atob(data.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)))}catch{}
   }
@@ -73,9 +86,15 @@ export function panel(page,E,ui,links,qr,notice){
  function editor(node,sub){
   const name=input(node?.name||'');
   const box=E('textarea',{dir:'ltr',placeholder:'vless://…\ntrojan://…',spellcheck:'false'},node?.uri||'');
-  const file=E('input',{type:'file',accept:'.txt,.conf,.list',change:async()=>{if(file.files[0])box.value=await file.files[0].text()}});
+  const file=E('input',{type:'file',accept:'.txt,.conf,.list,.ovpn',change:async()=>{if(file.files[0])box.value=await file.files[0].text()}});
+  const priority=input(node?.priority||'','number','خودکار');
+  priority.min=1;priority.max=999;
+  const color=select([['','پیش‌فرض'],['blue','آبی'],['green','سبز'],['yellow','زرد'],['orange','نارنجی'],['red','قرمز'],['purple','بنفش']],node?.color||'');
+  const exit=select([['','بدون مرحله دوم'],...db.nodes.filter(n=>n!==node&&proto(n.uri)==='vless').map(n=>[n.id,n.name])],node?.exit||'');
   modal(node?'ویرایش کانفیگ':sub?'ورود محتوای اشتراک':'افزودن کانفیگ',[
-   field('نام اختیاری',name),field('لینک‌ها، هر لینک در یک سطر یا متن Base64',box),file,
+   field('نام اختیاری',name),field('لینک، متن Base64 یا فایل OpenVPN و WireGuard',box),file,
+   bar(field('اولویت اتصال',priority),field('رنگ کانفیگ',color)),
+   field('خروجی VLESS برای ورودی OpenVPN',exit),
    btn('نمونه',()=>box.value=demo('par','Paris 04')+'\n'+demo('lon','London 05','trojan')),
    text('محتوا در همین تب می‌ماند. برای آزمایش از لینک نمونه استفاده کن.')],()=>{
     const items=read(box.value,sub?.id);
@@ -84,7 +103,10 @@ export function panel(page,E,ui,links,qr,notice){
     const unique=items.filter(n=>!seen.has(n.uri)&&seen.add(n.uri));
     if(!unique.length)throw Error('این کانفیگ از قبل وجود دارد');
     if(name.value.trim())unique.forEach((n,i)=>n.name=name.value.trim()+(unique.length>1?' '+(i+1):''));
-    if(node)Object.assign(node,{name:unique[0].name,uri:unique[0].uri,ms:null});
+    if(exit.value&&unique.some(n=>proto(n.uri)!=='openvpn'))throw Error('برای اتصال دومرحله‌ای ورودی OpenVPN انتخاب کن');
+    if(node&&proto(unique[0].uri)!=='vless'&&db.nodes.some(n=>n.exit===String(node.id)))throw Error('ابتدا این خروجی را از زنجیره جدا کن');
+    unique.forEach(n=>Object.assign(n,{priority:Number(priority.value)||null,color:color.value,exit:exit.value}));
+    if(node)Object.assign(node,{...unique[0],id:node.id,sub:node.sub,ms:null});
     else db.nodes.push(...unique);
     if(sub)sub.updated=Date.now();
     commit(node?'کانفیگ ویرایش شد':unique.length+' کانفیگ اضافه شد');
@@ -102,22 +124,22 @@ export function panel(page,E,ui,links,qr,notice){
  function nodes(){
   const q=input(search,'search','جست‌وجوی نام، سرور یا پروتکل');
   const group=select([['all','همه منابع'],['manual','دستی'],...db.subs.map(s=>[s.id,s.name])],filter);
-  const order=select([['original','ترتیب ورود'],['ms','کمترین تاخیر'],['name','نام']],sort);
+  const order=select([['original','ترتیب ورود'],['priority','اولویت اتصال'],['ms','کمترین تاخیر'],['name','نام']],sort);
   const list=E('div'),count=E('small');
-  const visible=()=>db.nodes.filter(n=>(filter==='all'||filter===String(n.sub||'manual'))&&[n.name,host(n.uri),n.uri.split(':')[0]].join(' ').toLowerCase().includes(search.toLowerCase())).sort((a,b)=>sort==='ms'?(a.ms||Infinity)-(b.ms||Infinity):sort==='name'?a.name.localeCompare(b.name):0);
+  const visible=()=>db.nodes.filter(n=>(filter==='all'||filter===String(n.sub||'manual'))&&[n.name,host(n.uri),n.uri.split(':')[0]].join(' ').toLowerCase().includes(search.toLowerCase())).sort((a,b)=>sort==='priority'?preferred(a,b):sort==='ms'?(a.ms||Infinity)-(b.ms||Infinity):sort==='name'?a.name.localeCompare(b.name):0);
   function draw(){
    const items=visible();count.textContent=items.length+' از '+db.nodes.length+' کانفیگ';
    list.replaceChildren(...items.map(n=>{
     const active=n.id===db.active;
-    return row(n.name,[n.uri.split(':')[0].toUpperCase(),host(n.uri),db.subs.find(s=>s.id===n.sub)?.name||'دستی',n.ms?n.ms+' ms':'—'].join(' · '),
+    return row(ui.profileBadge(n.name,n.color,n.priority),[proto(n.uri).toUpperCase(),n.exit?'خروجی '+(db.nodes.find(x=>String(x.id)===n.exit)?.name||'ناموجود'):'',host(n.uri),db.subs.find(s=>s.id===n.sub)?.name||'دستی',n.ms?n.ms+' ms':'—'].join(' · '),
      actions(btn(active?'فعال':'انتخاب',()=>{db.active=active?null:n.id;commit(active?'انتخاب لغو شد':'سرور فعال تغییر کرد')},active?'main':''),
      btn('تست',()=>{ping(n);commit('تست نمونه انجام شد')}),btn('ویرایش',()=>editor(n)),btn('QR و کپی',()=>share(n)),
-     btn('حذف',()=>remove(n.name,()=>{db.nodes=db.nodes.filter(x=>x!==n);if(active)db.active=null}),'danger')),active)
+     btn('حذف',()=>remove(n.name,()=>{if(db.nodes.some(x=>x.exit===String(n.id)))throw Error('این کانفیگ خروجی یک زنجیره است');db.nodes=db.nodes.filter(x=>x!==n);if(active)db.active=null}),'danger')),active)
    }));
    if(!items.length)list.append(text('کانفیگی پیدا نشد'));
   }
   q.oninput=()=>{search=q.value;draw()};group.onchange=()=>{filter=group.value;draw()};order.onchange=()=>{sort=order.value;draw()};draw();
-  return card('کانفیگ‌ها',bar(actions(btn('افزودن کانفیگ',()=>editor(),'main'),btn('تست گروهی',()=>{visible().forEach(ping);commit('تاخیرها شبیه‌سازی شدند')}),go('/?subscribe','اشتراک‌ها')),count),bar(q,group,order),list,text('تاخیرها شبیه‌سازی شده‌اند. انتخاب سرور در صفحه خانه نمایش داده می‌شود.'));
+  return card('کانفیگ‌ها',bar(actions(btn('افزودن کانفیگ',()=>editor(),'main'),btn('انتخاب با اولویت',()=>{const n=db.nodes.filter(n=>n.ms&&(!n.exit||db.nodes.some(x=>String(x.id)===n.exit&&x.ms))).sort(preferred)[0];if(!n)return notice('ابتدا تست گروهی بگیر');db.active=n.id;commit(n.name+' انتخاب شد')}),btn('تست گروهی',()=>{visible().forEach(ping);commit('تاخیرها شبیه‌سازی شدند')}),go('/?subscribe','اشتراک‌ها')),count),bar(q,group,order),list,text('تاخیرها شبیه‌سازی شده‌اند. انتخاب سرور در صفحه خانه نمایش داده می‌شود.'));
  }
  function subscription(s){
   const name=input(s?.name),url=input(s?.url,'url','https://…'),period=select([['0','دستی'],['6','۶ ساعت'],['12','۱۲ ساعت'],['24','روزانه']],s?.period||'24');
@@ -175,11 +197,19 @@ export function panel(page,E,ui,links,qr,notice){
    const box=ui.card(title,icon,null,el('div','ew-body',content));
    box.dataset.pref=group;return box;
   }
+  const source=select([['internet','اینترنت روتر'],['tunnel','تونل فعال']],db.options.ledSource||'internet');
+  source.onchange=()=>{db.options.ledSource=source.value;save('مبنای چراغ تغییر کرد')};
+  function shade(key,label,fallback){
+   return el('div','ew-body',[E('b',{},label),ui.ledPalette(db.options[key]||fallback,label,false,value=>{
+    db.options[key]=value;save('رنگ چراغ تغییر کرد');
+   })]);
+  }
   return ui.preferences([
    block('general','اتصال اینترنت','globe',setting('enabled','اتصال اصلی','فعال‌سازی کانفیگ انتخاب‌شده','power'),setting('direct','مسیر مستقیم ایران','اتصال به سایت‌های داخلی بدون تونل','router')),
    block('general','مصرف و حریم خصوصی','shield',setting('stats','آمار مصرف','ثبت حجم دانلود و آپلود دستگاه‌ها','chart'),setting('ads','مسدود کردن تبلیغات','فیلتر دامنه‌های تبلیغاتی','lock',false)),
    block('display','چیدمان منو','monitor',ui.layoutPicker(),setting('compact','نمای فشرده کانفیگ‌ها','نمایش ردیف‌های بیشتر در صفحه','list',false)),
-   block('display','چراغ روتر','sun',setting('led','نمایش وضعیت اینترنت','تغییر رنگ چراغ هنگام قطع ارتباط','signal',false)),
+   block('display','چراغ روتر','sun',setting('led','نمایش وضعیت اتصال','بررسی هر ۱۵ ثانیه','signal',false),
+    field('مبنای اتصال',source),shade('led_connected','متصل','original'),shade('led_disconnected','قطع','burgundy')),
    block('network','بررسی اتصال','pulse',...['Instagram','Reddit','X'].map(site=>setting('check'+site,site,'نمایش در صفحه خانه','globe'))),
    block('network','مدیریت شبکه','router',go('/?lab','اولویت بازی و شبکه مهمان'),go('/?users&tab=center','کیفیت اینترنت و مسیریابی')),
    block('advanced','تنظیمات هسته','cpu',go('/?update','بررسی نسخه Xray و Sing-box'),go('/?users&tab=diagnostics','عیب‌یابی روتر'))

@@ -893,11 +893,12 @@ return view.extend({
 		o.textvalue = function(section_id) {
 			var name = this.cfgvalue(section_id) || '';
 			var addr = linkAddress(uci.get('zirgozar', section_id, 'link'));
-			if (!addr) return '%h'.format(name);
+			var label = pui.profileBadge(name, uci.get('zirgozar',section_id,'easy_color'), uci.get('zirgozar',section_id,'easy_priority'));
+			if (!addr) return label;
 			/* One block, the address under the name: the cell lays its
 			   children out side by side. */
 			return E('div', { 'style': 'display:flex;flex-direction:column;align-items:center;gap:2px' }, [
-				E('div', {}, '%h'.format(name)), address(addr)
+				label, address(addr)
 			]);
 		};
 
@@ -912,6 +913,7 @@ return view.extend({
 			return record ? record.split('\t')[2] : linkType(uci.get('zirgozar', section_id, 'link'));
 		};
 
+		pui.nodePreferences(s, form, true);
 		o = s.option(form.Value, 'group', _('Group Name'));
 		o.rmempty = true;
 		o.placeholder = _('default');
@@ -990,7 +992,7 @@ return view.extend({
 		};
 
 		o = s.option(form.ListValue, 'to_node', _('Landing Node'),
-			_('Traffic goes through this node first and leaves from the one chosen here.'));
+			_('Traffic goes through this node first and leaves from the one chosen here.') + (i18n.get()==='fa'?' برای ورودی OpenVPN فقط خروجی VLESS ساده و فعال انتخاب کن.':' For OpenVPN select an enabled, unchained VLESS exit.'));
 		o.modalonly = true;
 		o.depends('chain_proxy', '2');
 		others.forEach(function(n) {

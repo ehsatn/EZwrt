@@ -1520,3 +1520,14 @@ body.pwp-follow #modal_overlay:where(body.pwp-active *)>.modal .cbi-button{backg
 .mk.mk-dark .mk-btn:is(.success,.primary){color:white}
 .mk.mk-dark .mk-btn.danger:not(:disabled){background:#512536;border-color:#873f55;color:#ffbdc8}
 .mk.mk-dark .mk-btn.danger:not(:disabled):hover{background:#83354a;color:white}
+
+.mk .ew-led,.mk .ew-shades{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.mk .ew-led{gap:10px;color:var(--muted);font-size:13px}
+.mk .ew-led .ew-shades button{border:2px solid transparent;display:grid;place-items:center;padding:3px;margin:0;width:34px;height:34px;min-height:34px;border-radius:50%;background:var(--soft);color:var(--zgz-accent);cursor:pointer}
+.mk .ew-led .ew-shades button>span:first-child:not(.mk-ico){width:23px;height:23px;border-radius:50%;background:var(--shade);box-shadow:inset 0 0 0 1px #7992ad55}
+.mk .ew-led .ew-shades button[aria-pressed=true]{border-color:var(--zgz-accent)}
+.mk .ew-led .ew-shades button:hover{background:var(--tint)}
+.mk .ew-led .ew-shades button:focus-visible{outline:2px solid var(--zgz-accent);outline-offset:1px}
+
+.mk .ew-profile{display:inline-flex;align-items:center;gap:7px;max-width:100%;overflow-wrap:anywhere}
+.mk .ew-profile>small{margin:0;padding:2px 6px;border-radius:6px;color:var(--zgz-accent);background:var(--tint)}

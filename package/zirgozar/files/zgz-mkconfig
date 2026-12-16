@@ -1062,6 +1062,23 @@ proxy_out="$(printf 'best\tbest\tx\t%s\t%s\t%s\n' "$best_host" "$best_port" \
 	decorate "${preproxy:+chain-$preproxy}" "$pre_hp" | cut -f6- |
 	sed -e 's/^{/{"tag":"proxy",/')"
 [ -n "$proxy_out" ] || config_error "The selected node did not produce an outbound."
+ovpn_entry=''
+landing="$(ovpn_landing)" || landing=''
+if [ -n "$landing" ]; then
+	[ -z "$preproxy" ] || config_error "Disable global preproxy before using OpenVPN as the first hop."
+	[ "$(uci -q get "zirgozar.$landing.enabled" 2>/dev/null)" != 0 ] || config_error "OpenVPN exit disabled."
+	case "$(uci -q get "zirgozar.$landing.chain_proxy" 2>/dev/null)" in 1|2) config_error "Nested OpenVPN exits are unsupported." ;; esac
+	exit_row="$(node_records "$landing" 1 1 2>/dev/null | head -1)"
+	[ "$(printf '%s' "$exit_row" | cut -f3)" = vless ] || config_error "OpenVPN requires a valid VLESS exit."
+	exit_json="$(printf '%s\n' "$exit_row" | set_dialer ez-ovpn | cut -f6-)"
+	case "$exit_json" in *'"dialerProxy":"ez-ovpn"'*) ;; *) config_error "Cannot bind VLESS to OpenVPN." ;; esac
+	case "$proxy_out" in
+		*'"protocol":"freedom"'*\"interface\":\"$ZGZ_OVPN_DEV\"*) ;;
+		*) config_error "Missing OpenVPN interface binding." ;;
+	esac
+	ovpn_entry="$(printf '%s' "$proxy_out" | sed 's/^{"tag":"proxy",/{"tag":"ez-ovpn",/'),"
+	proxy_out="$(printf '%s' "$exit_json" | sed 's/^{/{"tag":"proxy",/')"
+fi
 
 balancing_outbounds=""
 balancing_entries=""
@@ -1583,6 +1600,7 @@ cat <<EOF
   ],
   "outbounds": [
     ${proxy_out},
+    $ovpn_entry
 ${balancing_outbounds}
 ${acl_outbounds}
 ${socks_outbounds}
