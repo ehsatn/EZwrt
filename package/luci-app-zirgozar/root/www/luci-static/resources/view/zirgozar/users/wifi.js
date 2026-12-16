@@ -52,7 +52,7 @@ return clientUI.view('wifi', {
 			macSelect.appendChild(E('option', { 'value': c.mac }, label));
 		});
 		macSelect.appendChild(E('option', { 'value': 'custom' },
-			_('✏️ Custom MAC Address...')));
+			_('✏️ Custom MAC Address...').replace(/^✏️?\s*/, '')));
 
 		var customMacInput = E('input', {
 			'type': 'text',

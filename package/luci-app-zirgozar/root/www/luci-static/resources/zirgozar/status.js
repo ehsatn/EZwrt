@@ -613,7 +613,7 @@ function devicesCard() {
 				var label = c.hostname || c.ip || c.mac || '—';
 				var attrs = c.mac ? {href:L.url('admin','services','zirgozar','users','details') + '?mac=' + encodeURIComponent(c.mac)} : {};
 				list.appendChild(E(c.mac ? 'a' : 'div', attrs, [
-					pui.icon(c.wireless ? 'rss' : 'link'),
+					pui.icon(c.wireless ? 'wifi' : 'link'),
 					E('span', {}, [E('bdi', {dir:'auto'}, label), E('small', {dir:'ltr'}, c.ip || c.ip6 || '—')]),
 					E('span', {'class':'ez-online','aria-hidden':'true'})
 				]));

@@ -238,7 +238,7 @@ return clientUI.view('details', {
 					])
 				]);
 			}
-		}, isBlocked ? _('🔓 Unblock Internet') : [frame.icon('close'), _('Block')]);
+		}, isBlocked ? [frame.icon('unlock'), ' ', _('🔓 Unblock Internet').replace(/^🔓\s*/, '')] : [frame.icon('close'), _('Block')]);
 
 		var dlInput = E('input', {
 			'type': 'number',
@@ -290,7 +290,7 @@ return clientUI.view('details', {
 			if (sysStatus.low_resource || (sysStatus.mem_total_mb > 0 && sysStatus.mem_total_mb < 128)) {
 				ui.showModal(_('Hardware Performance Warning'), [
 					E('div', { 'style': 'color:#e67e22;font-weight:bold;font-size:1.1em;margin-bottom:8px;' },
-						_('⚠️ Memory / CPU Performance Warning')),
+						[frame.icon('alert'), ' ', _('⚠️ Memory / CPU Performance Warning').replace(/^⚠️?\s*/, '')]),
 					E('p', {},
 						_('Your router has limited hardware memory capacity (%s MB RAM detected). Enabling per-client bandwidth limits forces packet inspection that bypasses hardware flow offloading, which may increase CPU load during peak network usage.').format(sysStatus.mem_total_mb || '<128')),
 					E('p', {},

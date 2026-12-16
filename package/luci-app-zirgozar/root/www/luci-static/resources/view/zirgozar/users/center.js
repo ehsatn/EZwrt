@@ -17,7 +17,7 @@ return clientUI.view('center',{
 		var grid=E('div',{'class':'ec-content'});
 		var rail=E('div',{'class':'ec-rail',role:'group','aria-label':t('انتخاب ماژول','Choose module')});
 		var count=node('span','');
-		var icons={quality:'pulse',gaming:'cpu',routing:'layers',family:'users',modem:'rss',safety:'shield',home:'grid'};
+		var icons={quality:'pulse',gaming:'game',routing:'layers',family:'users',modem:'sim',safety:'shield',home:'grid'};
 		var labels={quality:t('کیفیت اینترنت','Quality'),gaming:t('بازی','Gaming'),routing:t('مسیریابی','Routing'),family:t('خانواده','Family'),modem:t('مودم','Modem'),safety:t('نگهداری','Maintenance'),home:t('داشبورد','Dashboard')};
 		var names={
 			quality:t('کیفیت و مصرف','Quality & usage'),
@@ -106,8 +106,8 @@ return clientUI.view('center',{
 				body.appendChild(group);
 			}
 			out.className='ec-result';
-			function btn(label,fn,primary){
-				return E('button',{type:'button','class':'ec-btn'+(primary?' ec-primary':''),click:fn,style:'margin:0'},label);
+			function btn(label,fn,primary,ariaLabel){
+				return E('button',{type:'button','aria-label':ariaLabel || null,'class':'ec-btn'+(primary?' ec-primary':''),click:fn,style:'margin:0'},label);
 			}
 			function row(...items){group.appendChild(E('div',{'class':'ec-actions'},items));}
 			function hint(v){group.appendChild(node('small',v));}
@@ -166,7 +166,7 @@ return clientUI.view('center',{
 				});
 			}
 			if(id==='quality'){
-				section(t('آزمون و مصرف','Connection tests'),'globe');
+				section(t('آزمون و مصرف','Connection tests'),'speed');
 				hint(t('پینگ هر پنج دقیقه ثبت می‌شود. مصرف امروز از شروع پایش و مصرف دوره از nlbwmon محاسبه می‌شود.','Five-minute RAM samples. Daily deltas since monitoring began and nlbwmon billing totals.'));
 				row(action(t('تست خط','Ping'),'ping',ping),action(t('دانلود و آپلود','Speed'),'speed',null,t('۱۰ مگابایت دریافت و ۲ مگابایت دادهٔ آزمایشی به Cloudflare ارسال شود؟','Download 10 MB and upload 2 MB of synthetic data to Cloudflare?')));
 				row(action(t('عیب‌یابی مسیر','Path check'),'diagnose',null,t('دروازه، 1.1.1.1، DNS و Cloudflare بررسی شوند؟','Check gateway, ICMP, DNS and Cloudflare?')),action(t('پایداری ماه','30 days'),'stability',v=>{
@@ -215,7 +215,7 @@ return clientUI.view('center',{
 				row(btn(t('ثبت عضو','Assign'),()=>send('group',[member.value,quota.value,group.value],null,t('بعد از مصرف سهمیه، ترافیک عبوری دستگاه بسته می‌شود. ثبت شود؟','Block forwarding after quota is used?'))),action(t('اعضا','Members'),'people'));
 				var aps=values[2];
 				if(aps.length){
-					section(t('شبکهٔ بی‌سیم','Wireless'),'rss');
+					section(t('شبکهٔ بی‌سیم','Wireless'),'wifi');
 					var ap=field(t('نقطهٔ دسترسی','Access point'),'','',aps.map(a=>[a.section,a.ssid+' · '+a.device]));
 					var ssid=field(t('نام وای‌فای','SSID'),'text',aps[0].ssid);
 					ap.onchange=()=>{ssid.value=aps[ap.selectedIndex].ssid;key.value='';};
@@ -228,7 +228,7 @@ return clientUI.view('center',{
 						out.replaceChildren(qr.svg('WIFI:T:WPA;S:'+esc(ssid.value)+';P:'+esc(key.value)+';;',190));
 						key.value='';
 					}));
-					section(t('زمان‌بندی','Schedule'),'sliders');
+					section(t('زمان‌بندی','Schedule'),'calendar');
 					hint(t('زمان محلی روتر، دقت حدود پنج دقیقه. برای حفظ دسترسی با کابل متصل باش.','Router time, roughly five-minute accuracy. Keep Ethernet access.'));
 					var from=field(t('خاموشی','Off'),'time','23:00'),to=field(t('روشن شدن','On'),'time','07:00');
 					row(btn(t('برنامهٔ شبانه','Night timer'),()=>send('night',[aps[ap.selectedIndex].device,from.value,to.value],null,t('کل این رادیو زمان‌بندی شود؟','Schedule this entire radio?'))),btn(t('لغو برنامه','Cancel timer'),()=>send('night',['off'])));
@@ -243,7 +243,7 @@ return clientUI.view('center',{
 				row(btn(t('سیگنال','Signal'),()=>send('signal',[mid.value])),btn(t('تاریخچه','History'),()=>send('signals',[mid.value])),btn(t('شناسهٔ پیام‌ها','Inbox IDs'),()=>send('inbox',[mid.value])));
 				var sms=field('SMS ID','number');
 				row(btn(t('خواندن پیام','Read SMS'),()=>send('sms',[mid.value,sms.value],null,t('متن پیام روی این صفحه نمایش داده شود؟','Show SMS content on screen?'))),btn(t('پاک کردن نمایش','Clear display'),()=>out.replaceChildren()));
-				section(t('دکل‌های اطراف','Nearby cells'),'rss');
+				section(t('دکل‌های اطراف','Nearby cells'),'signal');
 				var port=field('Quectel AT','text','ttyUSB2');
 				row(btn(t('مقایسه سلول‌های مجاور','Compare cells'),()=>send('neighbors',[port.value])));
 				hint(t('مرتب‌شده بر اساس RSRP، بدون تغییر اتصال. فقط برای پورت آزاد USB.','Ordered by RSRP without switching. Use only a free USB AT port.'));
@@ -272,14 +272,14 @@ return clientUI.view('center',{
 						check.checked=order.includes(i);
 						check.onchange=()=>{if(check.checked)order.push(i);else if(order.length>1)order=order.filter(x=>x!==i);renderOrder();};
 						holder.appendChild(E('div',{'class':'mk-row',style:'justify-content:space-between'},[
-							E('label',{},[check,' '+labels[i]]),btn('↑',()=>{var n=order.indexOf(i);if(n>0){order.splice(n,1);order.splice(n-1,0,i);renderOrder();}})
+							E('label',{},[check,' '+labels[i]]),btn(frame.icon('up'),()=>{var n=order.indexOf(i);if(n>0){order.splice(n,1);order.splice(n-1,0,i);renderOrder();}},false,t('انتقال به بالا','Move up')+' '+labels[i])
 						]));
 					});
 					localStorage.easyCards=JSON.stringify(order);
 				}
 				if(enabled[id])renderOrder();group.appendChild(holder);
 				row(btn(t('حالت ساده','Simple'),()=>{order=[0,2,4];renderOrder();}),btn(t('همه کارت‌ها','All cards'),()=>{order=[0,1,2,3,4,5];renderOrder();}));
-				section(t('شبکهٔ محلی','Local network'),'pulse');
+				section(t('شبکهٔ محلی','Local network'),'router');
 				row(btn(t('سرعت زنده','Live speed'),()=>{
 					if(out.dataset.live){delete out.dataset.live;out.textContent='';return;}
 					out.dataset.live='1';var before,stamp;
